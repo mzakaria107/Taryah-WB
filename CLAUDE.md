@@ -1971,6 +1971,13 @@ mechanism.
   FORMER POSITION in `draftOrder`, rather than appending them at the end — so deleting an empty or
   unwanted group doesn't reshuffle the rest of the menu.
 
+**Groups sometimes missing until Ctrl+Shift+R — fixed (25 Nov 2026).** `SidebarOrderProvider` fetched
+`sidebar_order` once on mount and only if a token already existed. Loading the app logged-out (login
+page) and then logging in never re-ran it, so the sidebar showed the flat default order until a hard
+reload. Now it refetches whenever `useAuth().token` changes and when the tab becomes visible again,
+and keeps the last order in `localStorage['sidebar_order_cache']` so the groups render immediately on
+load (server stays the source of truth; save/reset update the cache too).
+
 ## Fleet management (`/fleet-management`, `104_fleet_management.sql`)
 
 Full vehicle-fleet system: a master registry, weekly odometer readings, an odometer-driven

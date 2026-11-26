@@ -557,6 +557,10 @@ every level sums to its parent. Verified on a local DB: Riyadh 150 (incl. a non-
 customer whose sales sat in another branch), Jeddah 30 (never-sold payer), no-invoice payer excluded
 → total 180 = collections-page rule; rep and customer levels foot to their parents.
 
+**No decimals (26 Nov 2026)**: the «القيمة» and «التحصيل» columns (rows + total) and the same two Excel
+columns show whole riyals (`fmtR0` / `Math.round`). «متوسط السعر» keeps 2 decimals — rounded to a whole
+riyal it would read 12 for every region and lose its meaning.
+
 ### «نوع الصنف» multi-select on «ملخص المبيعات» (10 Nov 2026)
 
 `/branch-summary` takes repeated `item_cat` (item categories to KEEP, `sales_activity.item_category_en`,

@@ -35,6 +35,7 @@ const api = {
 /* ── Formatters ─────────────────────────────────────────────── */
 const fmt    = n => (n ?? 0).toLocaleString('en-SA', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const fmtC   = n => (n ?? 0).toLocaleString('en-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtR0  = n => Math.round(n ?? 0).toLocaleString('en-SA'); // whole riyals, no decimals
 // KPI cards: rounded integers, no decimals
 const fmtKpi = n => Math.round(n ?? 0).toLocaleString('en-SA');
 
@@ -1358,10 +1359,10 @@ function BranchSummaryTab() {
     const wb = XLSX.utils.book_new();
     const header = [BS_LEVEL_LABEL[level], 'الكمية', 'القيمة', 'متوسط السعر', 'التوالف',
       'توالف الجودة', 'العملاء', 'التحصيل'];
-    const body = rows.map(r => [r.label, r.qty, r.value, r.avg_price, r.returns,
-      r.quality_issue ?? '', r.customers, r.collections]);
-    const totalRow = ['الإجمالي', t.qty, t.value, t.avg_price, t.returns,
-      t.quality_issue ?? '', t.customers, t.collections];
+    const body = rows.map(r => [r.label, r.qty, Math.round(r.value), r.avg_price, r.returns,
+      r.quality_issue ?? '', r.customers, Math.round(r.collections)]);
+    const totalRow = ['الإجمالي', t.qty, Math.round(t.value), t.avg_price, t.returns,
+      t.quality_issue ?? '', t.customers, Math.round(t.collections)];
     const filterRows = itemCats.length ? [['نوع الصنف', itemCats.join('، ')], []] : [];
     const ws = XLSX.utils.aoa_to_sheet([...filterRows, header, ...body, totalRow]);
     ws['!cols'] = header.map(() => ({ wch: 16 }));
@@ -1493,12 +1494,12 @@ function BranchSummaryTab() {
                   title={r.drillable ? `اضغط للانتقال إلى ${BS_LEVEL_LABEL[data.meta.next_level]}` : undefined}>
                 <td className="srp-td-name">{r.label}</td>
                 <td>{fmt(r.qty)}</td>
-                <td>{fmtC(r.value)}</td>
+                <td>{fmtR0(r.value)}</td>
                 <td>{fmtC(r.avg_price)}</td>
                 <td>{r.returns > 0 ? fmt(r.returns) : <span className="srp-dash">—</span>}</td>
                 <td>{r.quality_issue != null ? (r.quality_issue > 0 ? fmt(r.quality_issue) : <span className="srp-dash">—</span>) : <span className="srp-dash" title="غير متاحة على هذا المستوى">—</span>}</td>
                 <td>{fmt(r.customers)}</td>
-                <td>{fmtC(r.collections)}</td>
+                <td>{fmtR0(r.collections)}</td>
               </tr>
             ))}
             {!isLoading && !rows.length && (
@@ -1510,12 +1511,12 @@ function BranchSummaryTab() {
               <tr className="srp-tf-row">
                 <td>الإجمالي</td>
                 <td>{fmt(t.qty)}</td>
-                <td>{fmtC(t.value)}</td>
+                <td>{fmtR0(t.value)}</td>
                 <td>{fmtC(t.avg_price)}</td>
                 <td>{fmt(t.returns)}</td>
                 <td>{t.quality_issue != null ? fmt(t.quality_issue) : '—'}</td>
                 <td>{fmt(t.customers)}</td>
-                <td>{fmtC(t.collections)}</td>
+                <td>{fmtR0(t.collections)}</td>
               </tr>
             </tfoot>
           )}

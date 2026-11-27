@@ -677,15 +677,30 @@ export default function ProfitabilityPage() {
 
   /* ── Fetch main report ── */
   const [forceRefresh, setForceRefresh] = useState(false);
+  /* Date window — only used when the report has a Date column (data.dated):
+     'cum' = cumulative from–to (empty = the whole report), 'day' = a single day. */
+  const [rangeMode, setRangeMode] = useState('cum');
+  const [dayDate, setDayDate]     = useState('');
+  const [fromDate, setFromDate]   = useState('');
+  const [toDate, setToDate]       = useState('');
+  const rangeParams = rangeMode === 'day'
+    ? (dayDate ? { date_from: dayDate, date_to: dayDate } : {})
+    : { ...(fromDate ? { date_from: fromDate } : {}), ...(toDate ? { date_to: toDate } : {}) };
 
   const {
     data, isLoading, isError, error, isFetching, refetch,
   } = useQuery({
-    queryKey: ['profitability', forceRefresh],
-    queryFn:  () => client.get(`/profitability${forceRefresh ? '?refresh=1' : ''}`).then(r => r.data),
+    queryKey: ['profitability', forceRefresh, rangeParams.date_from || '', rangeParams.date_to || ''],
+    queryFn:  () => client.get('/profitability', { params: { ...rangeParams, ...(forceRefresh ? { refresh: 1 } : {}) } }).then(r => r.data),
     staleTime: 14 * 60 * 1000,
     retry: 1,
+    placeholderData: prev => prev,
   });
+  const reportDates = data?.dates || [];
+  // Day mode starts on the latest day in the report
+  React.useEffect(() => {
+    if (rangeMode === 'day' && !dayDate && reportDates.length) setDayDate(reportDates[reportDates.length - 1]);
+  }, [rangeMode, dayDate, reportDates]);
 
   const handleRefresh = () => {
     setForceRefresh(true);
@@ -794,6 +809,40 @@ export default function ProfitabilityPage() {
           </button>
         </div>
       </div>
+
+      {/* ── Date window (report with a Date column) ── */}
+      {data?.dated && (
+        <div className="prf-range">
+          <div className="prf-range-mode">
+            <button className={rangeMode === 'cum' ? 'is-on' : ''} onClick={() => setRangeMode('cum')}>تراكمي</button>
+            <button className={rangeMode === 'day' ? 'is-on' : ''} onClick={() => setRangeMode('day')}>يوم محدد</button>
+          </div>
+          {rangeMode === 'day' ? (
+            <label className="prf-range-field">اليوم
+              <input type="date" value={dayDate} min={reportDates[0]} max={reportDates[reportDates.length - 1]}
+                     onChange={e => setDayDate(e.target.value)} />
+            </label>
+          ) : (
+            <>
+              <label className="prf-range-field">من
+                <input type="date" value={fromDate} min={reportDates[0]} max={toDate || reportDates[reportDates.length - 1]}
+                       onChange={e => setFromDate(e.target.value)} />
+              </label>
+              <label className="prf-range-field">إلى
+                <input type="date" value={toDate} min={fromDate || reportDates[0]} max={reportDates[reportDates.length - 1]}
+                       onChange={e => setToDate(e.target.value)} />
+              </label>
+              {(fromDate || toDate) && <button className="prf-range-clear" onClick={() => { setFromDate(''); setToDate(''); }}>كامل التقرير</button>}
+            </>
+          )}
+          {data.range?.from && (
+            <span className="prf-range-note">
+              {data.range.from === data.range.to ? `بيانات يوم ${data.range.from}` : `تراكمي من ${data.range.from} إلى ${data.range.to}`}
+              {' · '}أيام التقرير: {reportDates[0]} → {reportDates[reportDates.length - 1]}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* ── KPI Cards ── */}
       <div className="prf-kpi-row">

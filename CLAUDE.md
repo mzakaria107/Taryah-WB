@@ -933,6 +933,19 @@ and the PM2 log says when the fallback was used. The sandbox can't reach NetSuit
 new report's exact columns were not inspected here — if it is laid out differently, `mapCol` is the
 place to extend.
 
+**Date column → daily / cumulative (27 Nov 2026).** The cr=579 report has a «Date» column. `mapCol` maps
+it to `date` (`parseNsDate`: D/M/YYYY or ISO). When present, `parseDated()` keeps only DETAIL rows
+(skips `listsubtotalrow` / `totalrow` / «Total…» / «إجمالي…» rows; a blank date inherits the last date —
+NetSuite prints it once per group) as `records: [{date, itemType, item, description, qty, totalRevenue,
+totalCost}]`, and every sum is recomputed from them (`aggregateDated`, `sumRow`), so subtotals are
+never double counted. `GET /profitability?date_from=&date_to=` narrows groups / total / KPIs to one day
+(from = to) or a cumulative window (default: whole report) and returns `dates`, `daily` (per-day totals)
+and `range`; the raw records stay server-side (cached 15 min). `GET /daily` builds its month rows from
+the real dates (`source: 'report-dates'`) instead of differencing cumulative snapshots, falling back to
+the snapshot logic when the report has no dates. UI: «تراكمي / يوم محدد» bar with date pickers (only shown
+when `data.dated`). Parser unit-tested on a synthetic NetSuite table with subtotal and total rows
+(`module.exports._test`). The real cr=579 layout could not be inspected from the sandbox (proxy 403).
+
 ## Discount Shops (`/discount-shops`) — DB-backed customer_code list, not category_name
 
 `backend/src/routes/discountShops.js`, cloned from `hypermarkets.js`. The customers making up

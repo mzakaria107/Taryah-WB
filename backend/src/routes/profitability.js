@@ -99,6 +99,7 @@ function toPct(s) {
 /* ── Column name normalizer ─────────────────────────────────── */
 function mapCol(h) {
   const u = (h || '').toUpperCase().replace(/\./g, '').trim();
+  if (/^DATE$|^TRANSACTION\s*DATE$|^TRAN\s*DATE$|^التاريخ$/.test(u))    return 'date';
   if (/GROSS\s*PROFIT\s*%|GP\s*%|GROSS.*PCT/.test(u))         return 'grossProfitPct';
   if (/GROSS\s*PROFIT/.test(u))                                return 'grossProfit';
   if (/AVG\s*COST|AVERAGE\s*COST/.test(u))                    return 'avgCost';
@@ -131,12 +132,23 @@ function detectHeader(rows) {
   return null;
 }
 
+/* NetSuite renders dates as D/M/YYYY in this account (e.g. "27/11/2026"); also accept ISO. */
+function parseNsDate(v) {
+  const s = String(v || '').trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return null;
+}
+
 /* ── Build data row from cells ──────────────────────────────── */
 function buildDataRow(cells, colMap) {
   const obj = {};
   for (const [idx, field] of Object.entries(colMap)) {
     const v = cells[+idx] ?? '';
     if (field === 'pctRevenue' || field === 'grossProfitPct') obj[field] = toPct(v);
+    else if (field === 'date') obj.date = parseNsDate(v);
     else if (field === 'item' || field === 'description' || field === 'itemType') obj[field] = v;
     else obj[field] = toNum(v);
   }
@@ -171,6 +183,8 @@ function parseProfitability(html) {
   if (!found) return null;
   const { headerIdx, colMap } = found;
   const hasItemType = Object.values(colMap).includes('itemType');
+  const hasDate = Object.values(colMap).includes('date');
+  if (hasDate) return parseDated(allRows, headerIdx, colMap, hasItemType);
   const dataRows = [];
   let totalRow = null;
 
@@ -237,6 +251,75 @@ function parseProfitability(html) {
   return { groups, totalRow };
 }
 
+/* ── Dated report (has a Date column): keep only DETAIL rows with their date ──
+   Subtotal / total / group-header rows are skipped (sums are recomputed from the details, so
+   nothing is counted twice). A blank date cell inherits the last date seen — NetSuite prints the
+   date once per group when the report is grouped by date. */
+function parseDated(allRows, headerIdx, colMap, hasItemType) {
+  const records = [];
+  let lastDate = null, lastType = '';
+  for (let i = headerIdx + 1; i < allRows.length; i++) {
+    const { attrs, cells } = allRows[i];
+    if (!cells.length || cells.every(c => !c)) continue;
+    const row = buildDataRow(cells, colMap);
+    if (row.date) lastDate = row.date;
+    const first = (row.item || cells[0] || '').toLowerCase();
+    if (first === 'total' || first === 'grand total' || first.startsWith('إجمالي') || first.startsWith('total -')) continue;
+    if (attrs.includes('listsubtotalrow') || attrs.includes('totalrow')) continue;
+    if (hasItemType && row.itemType) lastType = row.itemType;
+    const isDetail = (row.description || (row.item && !hasItemType) || (hasItemType && row.item)) &&
+                     (row.qty != null || row.totalRevenue != null);
+    if (!isDetail || !lastDate) continue;
+    records.push({
+      date: lastDate, itemType: (hasItemType ? (row.itemType || lastType) : '') || 'غير محدد',
+      item: row.item || '', description: row.description || '',
+      qty: row.qty || 0, totalRevenue: row.totalRevenue || 0, totalCost: row.totalCost || 0,
+    });
+  }
+  return { dated: true, records };
+}
+
+/* Aggregate dated records into the page's {groups, total} shape (same fields as the undated report). */
+function sumRow(list, extra) {
+  const qty = list.reduce((s, r) => s + r.qty, 0);
+  const rev = list.reduce((s, r) => s + r.totalRevenue, 0);
+  const cost = list.reduce((s, r) => s + r.totalCost, 0);
+  const gp = rev - cost;
+  return { ...extra, qty, totalRevenue: rev, totalCost: cost, grossProfit: gp,
+           grossProfitPct: rev ? (gp / rev) * 100 : null,
+           avgPrice: qty ? rev / qty : null, avgCost: qty ? cost / qty : null, pctRevenue: null };
+}
+function aggregateDated(records) {
+  const byType = new Map();
+  records.forEach(r => {
+    if (!byType.has(r.itemType)) byType.set(r.itemType, new Map());
+    const key = `${r.item}|${r.description}`;
+    const items = byType.get(r.itemType);
+    if (!items.has(key)) items.set(key, []);
+    items.get(key).push(r);
+  });
+  const grandRev = records.reduce((s, r) => s + r.totalRevenue, 0);
+  const groups = [...byType.entries()].map(([type, items]) => {
+    const itemRows = [...items.values()].map(list => {
+      const x = sumRow(list, { item: list[0].item, description: list[0].description, itemType: type });
+      x.pctRevenue = grandRev ? (x.totalRevenue / grandRev) * 100 : null;
+      return x;
+    }).sort((a, b) => b.totalRevenue - a.totalRevenue);
+    const summary = sumRow([].concat(...[...items.values()]), { item: type, description: '' });
+    summary.pctRevenue = grandRev ? (summary.totalRevenue / grandRev) * 100 : null;
+    return { type, summary, items: itemRows };
+  }).sort((a, b) => b.summary.totalRevenue - a.summary.totalRevenue);
+  const total = sumRow(records, { item: 'Total', description: '' });
+  total.pctRevenue = 100;
+  return { groups, total };
+}
+function dailySeries(records) {
+  const byDay = new Map();
+  records.forEach(r => { if (!byDay.has(r.date)) byDay.set(r.date, []); byDay.get(r.date).push(r); });
+  return [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, list]) => ({ date, ...sumRow(list, {}) }));
+}
+
 /* ── Remove internal fields ─────────────────────────────────── */
 function clean(r) {
   const o = {};
@@ -269,15 +352,17 @@ async function fetchFromNetSuite() {
   }
   if (!parsed) throw new Error('تعذّر تحليل HTML من NetSuite');
 
-  const data = {
-    groups: parsed.groups.map(g => ({
-      type:    g.type,
-      summary: g.summary ? clean(g.summary) : null,
-      items:   g.items.map(clean),
-    })),
-    total: parsed.totalRow ? clean(parsed.totalRow) : null,
-    source,
-  };
+  const data = parsed.dated
+    ? { ...aggregateDated(parsed.records), dated: true, records: parsed.records, source }
+    : {
+        groups: parsed.groups.map(g => ({
+          type:    g.type,
+          summary: g.summary ? clean(g.summary) : null,
+          items:   g.items.map(clean),
+        })),
+        total: parsed.totalRow ? clean(parsed.totalRow) : null,
+        source,
+      };
 
   _cache = { data, fetchedAt: Date.now() };
 
@@ -326,6 +411,34 @@ router.get('/daily', verifyToken, async (req, res) => {
     const dayUpTo            = isCurrentMonth ? now.getDate() : daysInMonth;
     const workingDaysElapsed = countWorkingDays(year, jsMonth, 1, dayUpTo);
     const totalWorkingDays   = countWorkingDays(year, jsMonth, 1, daysInMonth);
+
+    /* Dated report: build the month's rows from the real per-day figures (Date column) instead of
+       differencing cumulative snapshots. Same response shape as below. */
+    let dated = _cache.data && _cache.data.dated && (Date.now() - _cache.fetchedAt) < CACHE_TTL ? _cache.data : null;
+    if (!dated) { try { const d = await fetchFromNetSuite(); if (d.dated) dated = d; } catch { /* use snapshots */ } }
+    const ym = `${year}-${String(month).padStart(2, '0')}`;
+    const monthRecs = dated ? dated.records.filter(r => r.date.startsWith(ym)) : [];
+    if (monthRecs.length) {
+      let cum = { rev: 0, cost: 0, qty: 0 };
+      const rowsAsc = dailySeries(monthRecs).map(d => {
+        cum = { rev: cum.rev + d.totalRevenue, cost: cum.cost + d.totalCost, qty: cum.qty + d.qty };
+        const gp = cum.rev - cum.cost;
+        return {
+          snapshot_date: d.date, snap_day: Number(d.date.slice(8, 10)),
+          total_revenue: +cum.rev.toFixed(2), total_cost: +cum.cost.toFixed(2), gross_profit: +gp.toFixed(2),
+          gross_profit_pct: cum.rev ? +((gp / cum.rev) * 100).toFixed(2) : 0, qty: Math.round(cum.qty),
+          daily_revenue: +d.totalRevenue.toFixed(2), daily_gross_profit: +d.grossProfit.toFixed(2), daily_qty: Math.round(d.qty),
+        };
+      });
+      const rowsDesc = rowsAsc.reverse();
+      const monthsSet = [...new Set(dated.records.map(r => r.date.slice(0, 7)))].sort().reverse()
+        .map(k => ({ year: Number(k.slice(0, 4)), month: Number(k.slice(5, 7)) }));
+      return res.json({
+        snapshots: rowsDesc, workingDaysElapsed,
+        workingDaysWithData: countWorkingDays(year, jsMonth, 1, rowsDesc[0].snap_day),
+        totalWorkingDays, year, month, availableMonths: monthsSet, source: 'report-dates',
+      });
+    }
 
     // Fetch snapshots for the requested month with daily increments via LAG.
     // Previous month's last row is included in the window so LAG sees it,
@@ -473,22 +586,37 @@ router.post('/snapshot', verifyToken, requireRoles('super_admin', 'it_admin', 's
 /* ══════════════════════════════════════════════════════════════
    GET /api/profitability
    ══════════════════════════════════════════════════════════════ */
+/* With a dated report (Date column), ?date_from=&date_to= (YYYY-MM-DD) narrow the groups/total to
+   that window — one day (from = to) or cumulative. Default: the whole report. The response also
+   carries `dates` (days present) and `daily` (per-day totals over the whole report). */
+function shapeResponse(data, q) {
+  if (!data.dated) return data;
+  const all = data.records || [];
+  const dates = [...new Set(all.map(r => r.date))].sort();
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(q.date_from || '') ? q.date_from : dates[0];
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(q.date_to || '') ? q.date_to : dates[dates.length - 1];
+  const inRange = all.filter(r => (!from || r.date >= from) && (!to || r.date <= to));
+  const { records, ...rest } = data;
+  return { ...rest, ...aggregateDated(inRange), dates, daily: dailySeries(all),
+           range: { from: from || null, to: to || null } };
+}
+
 router.get('/', verifyToken, async (req, res) => {
   const forceRefresh = req.query.refresh === '1';
 
   if (!forceRefresh && _cache.data &&
       _cache.fetchedAt && (Date.now() - _cache.fetchedAt) < CACHE_TTL) {
-    return res.json({ ..._cache.data, fromCache: true, fetchedAt: _cache.fetchedAt });
+    return res.json({ ...shapeResponse(_cache.data, req.query), fromCache: true, fetchedAt: _cache.fetchedAt });
   }
 
   try {
     const data = await fetchFromNetSuite();
-    console.log(`[Profitability] Parsed ${data.groups.length} groups`);
-    res.json({ ...data, fromCache: false, fetchedAt: Date.now() });
+    console.log(`[Profitability] Parsed ${data.groups.length} groups${data.dated ? ` (dated, ${data.records.length} detail rows)` : ''}`);
+    res.json({ ...shapeResponse(data, req.query), fromCache: false, fetchedAt: Date.now() });
   } catch (err) {
     console.error('[Profitability]', err.message);
     if (_cache.data) {
-      return res.json({ ..._cache.data, fromCache: true, fetchedAt: _cache.fetchedAt, stale: true });
+      return res.json({ ...shapeResponse(_cache.data, req.query), fromCache: true, fetchedAt: _cache.fetchedAt, stale: true });
     }
     res.status(502).json({ error: 'تعذّر الاتصال بـ NetSuite: ' + err.message });
   }
@@ -496,3 +624,4 @@ router.get('/', verifyToken, async (req, res) => {
 
 module.exports = router;
 module.exports.fetchFromNetSuite = fetchFromNetSuite;
+module.exports._test = { parseProfitability, aggregateDated, dailySeries, shapeResponse };

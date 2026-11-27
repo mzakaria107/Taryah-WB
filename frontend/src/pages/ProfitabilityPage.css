@@ -825,3 +825,13 @@
     margin-top: 1px;
   }
 }
+
+/* ── Date window (dated report) ── */
+.prf-range { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; padding: 10px 12px; background: var(--color-surface, #fff); border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px; }
+.prf-range-mode { display: inline-flex; border: 1px solid var(--color-border, #e2e8f0); border-radius: 8px; overflow: hidden; }
+.prf-range-mode button { border: 0; background: #fff; padding: 6px 14px; font-size: 0.82rem; cursor: pointer; color: #475569; }
+.prf-range-mode button.is-on { background: #1d4ed8; color: #fff; font-weight: 700; }
+.prf-range-field { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #475569; font-weight: 600; }
+.prf-range-field input { padding: 5px 8px; border: 1px solid var(--color-border, #e2e8f0); border-radius: 7px; font-size: 0.82rem; }
+.prf-range-clear { border: 1px solid var(--color-border, #e2e8f0); background: #f8fafc; border-radius: 7px; padding: 5px 10px; font-size: 0.78rem; cursor: pointer; }
+.prf-range-note { font-size: 0.76rem; color: #64748b; margin-inline-start: auto; }

@@ -1570,8 +1570,8 @@ function BranchSummaryTab() {
               <tr key={i}>
                 <td className="srp-td-name">{r.label}</td>
                 <td>{fmt(r.qty)}</td>
-                <td>{fmt(r.daily_avg_qty)}</td>
-                <td>{fmtC(r.value)}</td>
+                <td>{fmtR0(r.daily_avg_qty)}</td>
+                <td>{fmtR0(r.value)}</td>
                 <td>{fmtC(r.avg_price)}</td>
                 <td>{r.returns > 0 ? fmt(r.returns) : <span className="srp-dash">—</span>}</td>
                 <td>{fmt(r.customers)}</td>
@@ -1586,8 +1586,8 @@ function BranchSummaryTab() {
               <tr className="srp-tf-row">
                 <td>الإجمالي</td>
                 <td>{fmt(catTotals.qty)}</td>
-                <td>{fmt(catTotals.daily_avg_qty)}</td>
-                <td>{fmtC(catTotals.value)}</td>
+                <td>{fmtR0(catTotals.daily_avg_qty)}</td>
+                <td>{fmtR0(catTotals.value)}</td>
                 <td>{fmtC(catTotals.avg_price)}</td>
                 <td>{fmt(catTotals.returns)}</td>
                 <td>{fmt(catTotals.customers)}</td>

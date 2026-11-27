@@ -923,6 +923,16 @@ it first; `tasklist /FI "PID eq N"` quoting breaks over SSH — use
 `Get-CimInstance Win32_Process -Filter 'ProcessId=N'` instead. Port 3000 is `commission-app` —
 leave it alone.
 
+## Profitability page — source report switched to NetSuite web query cr=579 (27 Nov 2026)
+
+`routes/profitability.js` now fetches `cr=579` (URL given by the user). The previous `cr=564` stays as
+`NETSUITE_URL_FALLBACK`, used only if cr=579 fails to fetch or its table can't be parsed (`detectHeader`
+needs ≥3 columns recognised by `mapCol`: item / description / type / qty / avg price / avg cost / total
+revenue / total cost / gross profit / GP% / % of total). The response carries `source: 'cr579' | 'cr564'`
+and the PM2 log says when the fallback was used. The sandbox can't reach NetSuite (proxy 403), so the
+new report's exact columns were not inspected here — if it is laid out differently, `mapCol` is the
+place to extend.
+
 ## Discount Shops (`/discount-shops`) — DB-backed customer_code list, not category_name
 
 `backend/src/routes/discountShops.js`, cloned from `hypermarkets.js`. The customers making up

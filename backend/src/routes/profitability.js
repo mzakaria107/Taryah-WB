@@ -14,7 +14,15 @@ const router  = express.Router();
 const { verifyToken, requireRoles } = require('../middleware/auth');
 const pool    = require('../db/pool');
 
+/* Source report. 27 Nov 2026: the page reads the NEW web query (cr=579) given by the user; the
+   previous one (cr=564) is kept as a fallback, used only if the new one cannot be fetched or its
+   table cannot be parsed (header needs ≥3 recognised columns — see mapCol), so the page never goes
+   blank because of a report change. `source` in the response says which one was used. */
 const NETSUITE_URL =
+  'https://9275514.app.netsuite.com/app/reporting/webquery.nl' +
+  '?compid=9275514&entity=64075&email=nationalsales@taryahpoultry.com.sa' +
+  '&role=1225&cr=579&hash=AAEJ7tMQz21c7TpmYHMAB6rayNTVvJgW_DZ6WxhmTiKSSsGj8uA';
+const NETSUITE_URL_FALLBACK =
   'https://9275514.app.netsuite.com/app/reporting/webquery.nl' +
   '?compid=9275514&entity=64075&email=nationalsales@taryahpoultry.com.sa' +
   '&role=1225&cr=564&hash=AAEJ7tMQklxqAw3dsXFvgOZxuk6pPR4l5DSEZPGOHGcNzp-hQsM';
@@ -247,9 +255,18 @@ function countWorkingDays(year, month, fromDay, toDay) {
 
 /* ── Core: fetch from NetSuite, parse, cache, save snapshot ─── */
 async function fetchFromNetSuite() {
-  console.log('[Profitability] Fetching from NetSuite...');
-  const html   = await fetchUrl(NETSUITE_URL);
-  const parsed = parseProfitability(html);
+  console.log('[Profitability] Fetching from NetSuite (cr=579)...');
+  let parsed = null, source = 'cr579';
+  try {
+    parsed = parseProfitability(await fetchUrl(NETSUITE_URL));
+    if (!parsed) console.error('[Profitability] cr=579 returned a table that could not be parsed — falling back to cr=564');
+  } catch (e) {
+    console.error('[Profitability] cr=579 fetch failed — falling back to cr=564:', e.message);
+  }
+  if (!parsed) {
+    source = 'cr564';
+    parsed = parseProfitability(await fetchUrl(NETSUITE_URL_FALLBACK));
+  }
   if (!parsed) throw new Error('تعذّر تحليل HTML من NetSuite');
 
   const data = {
@@ -259,6 +276,7 @@ async function fetchFromNetSuite() {
       items:   g.items.map(clean),
     })),
     total: parsed.totalRow ? clean(parsed.totalRow) : null,
+    source,
   };
 
   _cache = { data, fetchedAt: Date.now() };

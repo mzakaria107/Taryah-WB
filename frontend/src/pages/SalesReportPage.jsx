@@ -1341,6 +1341,24 @@ function BranchSummaryTab() {
     staleTime: 2 * 60 * 1000,
   });
 
+  /* ── Item-category breakdown — same scope/filters as the table above ── */
+  const catParams = new URLSearchParams();
+  if (useDateRange) { catParams.set('date_from', dateFrom); catParams.set('date_to', dateTo); }
+  else { catParams.set('year', year); catParams.set('from_month', fromMonth); catParams.set('to_month', toMonth); }
+  if (branch)   catParams.set('branch', branch);
+  if (rep)      catParams.set('rep', rep);
+  if (category) catParams.set('category', category);
+
+  const { data: catData, isLoading: catLoading } = useQuery({
+    queryKey: ['srp-category-summary', useDateRange, useDateRange ? dateFrom : year,
+               useDateRange ? dateTo : fromMonth, toMonth, branch, rep, category],
+    queryFn:  () => client.get(`/sales-report/category-summary?${catParams}`).then(r => r.data),
+    enabled:  !rangeInvalid,
+    staleTime: 2 * 60 * 1000,
+  });
+  const catRows = catData?.rows || [];
+  const catTotals = catData?.totals;
+
   const drillInto = row => {
     if (!row.drillable) return;
     setPath(p => [...p, { level, value: row.customer_code ?? row.label, label: row.label }]);
@@ -1531,6 +1549,53 @@ function BranchSummaryTab() {
           <div>اضغط على اسم الصف للانتقال للمستوى التالي.</div>
         </div>
       )}
+
+      {/* ── Item-category breakdown table ── */}
+      <h3 className="srp-subheading">📦 توزيع المبيعات حسب فئة الصنف</h3>
+      <div className="srp-table-wrap">
+        <table className="srp-table">
+          <thead>
+            <tr>
+              <th>فئة الصنف</th>
+              <th>الكمية</th>
+              <th>متوسط يومي</th>
+              <th>القيمة</th>
+              <th>متوسط السعر</th>
+              <th>التوالف</th>
+              <th>العملاء</th>
+            </tr>
+          </thead>
+          <tbody>
+            {catRows.map((r, i) => (
+              <tr key={i}>
+                <td className="srp-td-name">{r.label}</td>
+                <td>{fmt(r.qty)}</td>
+                <td>{fmt(r.daily_avg_qty)}</td>
+                <td>{fmtC(r.value)}</td>
+                <td>{fmtC(r.avg_price)}</td>
+                <td>{r.returns > 0 ? fmt(r.returns) : <span className="srp-dash">—</span>}</td>
+                <td>{fmt(r.customers)}</td>
+              </tr>
+            ))}
+            {!catLoading && !catRows.length && (
+              <tr><td colSpan={7} className="srp-empty">لا توجد بيانات</td></tr>
+            )}
+          </tbody>
+          {catTotals && (
+            <tfoot>
+              <tr className="srp-tf-row">
+                <td>الإجمالي</td>
+                <td>{fmt(catTotals.qty)}</td>
+                <td>{fmt(catTotals.daily_avg_qty)}</td>
+                <td>{fmtC(catTotals.value)}</td>
+                <td>{fmtC(catTotals.avg_price)}</td>
+                <td>{fmt(catTotals.returns)}</td>
+                <td>{fmt(catTotals.customers)}</td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
     </div>
   );
 }

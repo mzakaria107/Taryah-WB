@@ -753,4 +753,122 @@ router.get('/branch-summary', verifyToken, applyRegionFilter, async (req, res) =
   }
 });
 
+/* Working days between two dates (inclusive), skipping Friday only —
+   same "Saturday is a work day" convention used app-wide (see the Daily
+   Target Calculation note), not a full working-days-of-month lookup. */
+function workingDaysBetween(from, to) {
+  let n = 0;
+  for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
+    if (d.getDay() !== 5) n++;
+  }
+  return Math.max(n, 1);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   GET /sales-report/category-summary — item-category breakdown
+   (Qty / Value / Avg Price / Returns / Customers) for whatever
+   branch/rep/customer-category scope is currently drilled into on
+   the "ملخص المبيعات" tab. Same filters as /branch-summary, grouped
+   by sa.item_category_en instead of the branch/rep/customer path.
+   ══════════════════════════════════════════════════════════════ */
+router.get('/category-summary', verifyToken, applyRegionFilter, async (req, res) => {
+  const year      = parseInt(req.query.year) || new Date().getFullYear();
+  const fromMonth = Math.max(1,  parseInt(req.query.from_month) || 1);
+  const toMonth   = Math.min(12, parseInt(req.query.to_month)   || 12);
+  const dateFrom  = (req.query.date_from || '').trim();
+  const dateTo    = (req.query.date_to   || '').trim();
+  const useRange  = !!(dateFrom && dateTo);
+  const pBranch   = (req.query.branch   || '').trim() || null;
+  const pRep      = (req.query.rep      || '').trim() || null;
+  const pCategory = (req.query.category || '').trim() || null;
+
+  if (useRange && dateTo < dateFrom) return res.status(400).json({ error: 'نطاق التاريخ غير صحيح' });
+  if (!useRange && toMonth < fromMonth) return res.status(400).json({ error: 'نطاق الأشهر غير صحيح' });
+
+  try {
+    let branch = pBranch;
+    if (req.regionFilter && req.regionFilter.length) {
+      const r = await pool.query('SELECT name_ar FROM regions WHERE id = ANY($1::int[])', [req.regionFilter]);
+      const allowed = r.rows.map(x => x.name_ar);
+      if (!branch || !allowed.includes(branch)) branch = allowed[0] || null;
+    }
+
+    let params, saDateWhere;
+    if (useRange) {
+      params      = [dateFrom, dateTo];
+      saDateWhere = `make_date(sa.report_year::int, sa.month_num::int, sa.day::int) BETWEEN $1::date AND $2::date`;
+    } else {
+      params      = [year, fromMonth, toMonth];
+      saDateWhere = `sa.report_year = $1 AND sa.month_num BETWEEN $2 AND $3`;
+    }
+    let where = saDateWhere;
+    if (branch)     { params.push(branch);     where += ` AND TRIM(sa.branch_name) = $${params.length}`; }
+    if (pRep)       { params.push(pRep);       where += ` AND TRIM(sa.salesrep_name) = $${params.length}`; }
+    if (pCategory)  { params.push(pCategory);  where += ` AND TRIM(sa.category_name) = $${params.length}`; }
+
+    /* Working days covered by this period — for "متوسط يومي" (qty/day) */
+    let periodFrom, periodTo;
+    if (useRange) {
+      periodFrom = new Date(dateFrom);
+      periodTo   = new Date(dateTo);
+    } else {
+      const today = new Date();
+      periodFrom  = new Date(year, fromMonth - 1, 1);
+      periodTo    = (year === today.getFullYear() && toMonth === today.getMonth() + 1)
+        ? today
+        : new Date(year, toMonth, 0);
+    }
+    const workingDays = workingDaysBetween(periodFrom, periodTo);
+
+    const { rows: aggRows } = await pool.query(`
+      SELECT COALESCE(NULLIF(TRIM(sa.item_category_en),''),'غير محدد') AS label,
+             COALESCE(SUM(sa.qty),0)::bigint            AS qty,
+             COALESCE(SUM(sa.net_revenue),0)::numeric   AS value,
+             COALESCE(SUM(sa.bad_return_qty),0)::bigint AS returns,
+             COUNT(DISTINCT sa.customer_code)::int      AS customers
+      FROM sales_activity sa
+      WHERE ${where}
+      GROUP BY COALESCE(NULLIF(TRIM(sa.item_category_en),''),'غير محدد')
+      ORDER BY value DESC
+    `, params);
+
+    const rows = aggRows.map(r => {
+      const qty = Number(r.qty);
+      const value = Number(r.value);
+      return {
+        label: r.label,
+        qty,
+        daily_avg_qty: +(qty / workingDays).toFixed(1),
+        value: +value.toFixed(2),
+        avg_price: qty > 0 ? +(value / qty).toFixed(2) : 0,
+        returns: Number(r.returns),
+        customers: Number(r.customers),
+      };
+    });
+
+    const totals = rows.reduce((t, r) => ({
+      qty: t.qty + r.qty,
+      value: t.value + r.value,
+      returns: t.returns + r.returns,
+      customers: t.customers + r.customers,
+    }), { qty: 0, value: 0, returns: 0, customers: 0 });
+    totals.avg_price = totals.qty > 0 ? +(totals.value / totals.qty).toFixed(2) : 0;
+    totals.value = +totals.value.toFixed(2);
+    totals.daily_avg_qty = +(totals.qty / workingDays).toFixed(1);
+
+    res.json({
+      rows, totals,
+      meta: {
+        year, from_month: fromMonth, to_month: toMonth,
+        use_range: useRange, date_from: useRange ? dateFrom : null, date_to: useRange ? dateTo : null,
+        branch: branch || null, rep: pRep, category: pCategory,
+        working_days: workingDays,
+      },
+    });
+  } catch (err) {
+    console.error('[SalesReport] category-summary error:', err.message);
+    res.status(500).json({ error: 'خطأ في الخادم' });
+  }
+});
+
 module.exports = router;

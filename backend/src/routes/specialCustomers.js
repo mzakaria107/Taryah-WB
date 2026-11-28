@@ -94,7 +94,17 @@ async function preferArabicNames(rows) {
     'SELECT customer_code, customer_name_ar FROM customers WHERE customer_code = ANY($1::text[])', [codes]
   ).catch(() => ({ rows: [] }));
   const ar = new Map(m.map(r => [r.customer_code, r.customer_name_ar]));
+  const latest = await latestInvoiceNames(codes);
   for (const r of rows) {
+    // 1st choice: the name on the customer's MOST RECENT invoice (what the system prints today)
+    const fromInvoice = latest.get(r.customer_code);
+    if (fromInvoice) {
+      if (fromInvoice !== r.customer_name) {
+        if (!r.customer_name_en) r.customer_name_en = r.customer_name;
+        r.customer_name = fromInvoice;
+      }
+      continue;
+    }
     const name = [ar.get(r.customer_code), r.customer_name].find(n => n && HAS_ARABIC.test(n));
     if (name && name.trim() !== r.customer_name) {
       if (!r.customer_name_en) r.customer_name_en = r.customer_name;
@@ -102,6 +112,31 @@ async function preferArabicNames(rows) {
     }
   }
   return rows;
+}
+
+/* Name on each customer's latest issued invoice: newest sales_activity line (every sales invoice,
+   by year / month / day / upload time), else the newest row in `invoices` (open-balance file). */
+async function latestInvoiceNames(codes) {
+  const out = new Map();
+  if (!codes.length) return out;
+  const { rows } = await pool.query(`
+    SELECT c.code,
+           COALESCE(sa.name, inv.name) AS name
+    FROM unnest($1::text[]) AS c(code)
+    LEFT JOIN LATERAL (
+      SELECT NULLIF(TRIM(x.customer_name), '') AS name FROM sales_activity x
+      WHERE x.customer_code = c.code AND NULLIF(TRIM(x.customer_name), '') IS NOT NULL
+      ORDER BY x.report_year DESC, x.month_num DESC, x.day DESC NULLS LAST, x.uploaded_at DESC
+      LIMIT 1
+    ) sa ON true
+    LEFT JOIN LATERAL (
+      SELECT NULLIF(TRIM(i.customer_name), '') AS name FROM invoices i
+      WHERE i.customer_id = c.code AND NULLIF(TRIM(i.customer_name), '') IS NOT NULL
+      ORDER BY i.invoice_date DESC NULLS LAST
+      LIMIT 1
+    ) inv ON true`, [codes]).catch(err => { console.error('[SpecialCustomers] latest names:', err.message); return { rows: [] }; });
+  rows.forEach(r => { if (r.name) out.set(r.code, r.name); });
+  return out;
 }
 
 /* ── Constants ────────────────────────────────────────────── */
@@ -1638,6 +1673,15 @@ router.get('/customer-list', verifyToken, async (req, res) => {
       return t > max ? t : max;
     }, 0);
     await preferArabicNames(r.rows);
+    // Keep the stored list names in step with the latest invoice name (log/export use them too)
+    const stale = r.rows.filter(x => x.customer_name && x.customer_name_en && x.customer_name !== x.customer_name_en);
+    if (stale.length) {
+      await pool.query(`
+        UPDATE special_customers s SET customer_name = v.name
+        FROM unnest($1::text[], $2::text[]) AS v(code, name)
+        WHERE s.customer_code = v.code AND s.customer_name IS DISTINCT FROM v.name`,
+        [stale.map(x => x.customer_code), stale.map(x => x.customer_name)]).catch(() => {});
+    }
     res.json({
       customers: r.rows,
       count: r.rows.length,

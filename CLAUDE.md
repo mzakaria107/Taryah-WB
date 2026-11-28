@@ -3818,6 +3818,13 @@ The «طباعة عقد عميل» tab was removed from the special-customers pa
 JSX, `special_customer_contracts` table and `/contracts` endpoints are untouched, so it can be restored
 by re-adding the one tab entry). Discount Shops keeps its contract tab.
 
+**Names = latest invoice name (28 Nov 2026)**: `preferArabicNames()` (used by every name on the page —
+summary, list, incentive baseline…) now first takes the name on the customer's MOST RECENT invoice
+(`latestInvoiceNames()`: newest `sales_activity` line by year/month/day/upload time, else newest
+`invoices` row by `invoice_date`); the old master-Arabic rule is only the fallback for customers with
+no invoice at all. `GET /customer-list` also writes the resolved name back to
+`special_customers.customer_name`, so the list, export and add/remove log use it. Verified locally.
+
 **Customers tab — price columns (17 Nov 2026)**: `/summary` → `customers[]` now carries `asp` (net revenue ÷
 net qty), `chilled_asp` (same, `item_category_en LIKE 'دجاج مبرد%'` only) and `top_items` (top 3 items by
 net qty in the period, each with its weighted `asp`; Arabic item name from `quality_returns_item_info`

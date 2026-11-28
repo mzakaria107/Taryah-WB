@@ -14,6 +14,10 @@ const arName = c => c.customer_name_ar || c.customer_name;
 /* Item label: keep the product words, drop the weight description after the number and put
    «وزن» before it — «دجاجة كاملة 1200 مبردة-طرية» → «دجاجة كاملة وزن 1200». Names with no
    weight number are left as they are. */
+// Tooltip for the membership columns: the membership window that was applied
+const memberTitle = c => (c.member_since
+  ? `يُحتسب من ${c.member_since === '1900-01-01' ? 'قبل بدء السجل' : c.member_since}${c.member_until ? ` حتى ما قبل ${c.member_until} (تاريخ الحذف)` : ' حتى الآن'}`
+  : 'لا توجد فترة عضوية مسجلة');
 const shortItemName = name => {
   const m = String(name || '').match(/^(.*?)\s*(\d{2,5})(?:\s*(?:جم|جرام|غ|g|gm))?(?:[\s-].*)?$/i);
   if (!m || !m[1].trim()) return name;
@@ -2018,16 +2022,19 @@ export default function SpecialCustomersPage() {
 
     /* ── Sheet 4: Customers ── */
     const custHeader = ['كود العميل', 'اسم العميل', 'المنطقة', 'المندوب', 'الكمية', 'المرتجعات', 'نسبة المرتجعات %', 'عدد الفواتير',
+      'كمية فترة العضوية', 'قيمة فترة العضوية', 'بداية العضوية', 'تاريخ الحذف',
       'متوسط السعر العام', 'متوسط سعر المبرد',
       ...[1, 2, 3].flatMap(n => [`الصنف ${n}`, `كمية الصنف ${n}`, `متوسط سعر الصنف ${n}`])];
     const custRows = [...(data.customers || [])].sort((a, b) => b.total_qty - a.total_qty).map(c => [
       c.customer_code, c.customer_name, c.branch_name || '', c.salesrep_name || '',
       Number(c.total_qty) || 0, Number(c.total_returns) || 0, Number(c.returns_pct) || 0, Number(c.invoice_count) || 0,
+      c.member_qty ?? '', c.member_revenue ?? '', c.member_since && c.member_since !== '1900-01-01' ? c.member_since : '', c.member_until || '',
       c.asp ?? '', c.chilled_asp ?? '',
       ...[0, 1, 2].flatMap(i => { const it = (c.top_items || [])[i]; return it ? [shortItemName(it.item_name), it.qty, it.asp ?? ''] : ['', '', '']; }),
     ]);
     const ws4 = XLSX.utils.aoa_to_sheet([custHeader, ...custRows]);
     ws4['!cols'] = [{ wch: 14 }, { wch: 28 }, { wch: 16 }, { wch: 22 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 12 },
+      { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 12 },
       { wch: 14 }, { wch: 14 }, ...[1, 2, 3].flatMap(() => [{ wch: 26 }, { wch: 10 }, { wch: 12 }])];
     XLSX.utils.book_append_sheet(wb, ws4, 'العملاء');
 
@@ -2820,6 +2827,8 @@ export default function SpecialCustomersPage() {
                       <Th col="total_returns"  sortCol={custSort.col} sortDir={custSort.dir} onSort={handleCustSort}>المرتجعات</Th>
                       <Th col="returns_pct"    sortCol={custSort.col} sortDir={custSort.dir} onSort={handleCustSort}>نسبة المرتجعات</Th>
                       <Th col="invoice_count"  sortCol={custSort.col} sortDir={custSort.dir} onSort={handleCustSort}>الفواتير</Th>
+                      <Th col="member_qty"     sortCol={custSort.col} sortDir={custSort.dir} onSort={handleCustSort}>كمية فترة العضوية</Th>
+                      <Th col="member_revenue" sortCol={custSort.col} sortDir={custSort.dir} onSort={handleCustSort}>قيمة فترة العضوية</Th>
                       <Th col="asp"            sortCol={custSort.col} sortDir={custSort.dir} onSort={handleCustSort}>متوسط السعر العام</Th>
                       <Th col="chilled_asp"    sortCol={custSort.col} sortDir={custSort.dir} onSort={handleCustSort}>متوسط سعر المبرد</Th>
                       <th>الصنف الأول</th>
@@ -2835,6 +2844,9 @@ export default function SpecialCustomersPage() {
                         <td className="ds-td-name">
                           {c.customer_name}
                           <span className="ds-td-code"> ({c.customer_code})</span>
+                          {c.removed_from_list && (
+                            <div className="ds-no-sales-tag">محذوف من القائمة{c.member_until ? ` في ${c.member_until}` : ''}</div>
+                          )}
                           {c.no_sales && (
                             <div className="ds-no-sales-tag" title={c.last_sale_date ? `آخر بيع: ${c.last_sale_date}` : 'لا توجد مبيعات مسجلة'}>
                               بدون مبيعات في الفترة{c.last_sale_date ? ` · آخر بيع ${c.last_sale_date}` : ''}
@@ -2855,6 +2867,11 @@ export default function SpecialCustomersPage() {
                             : <span className="ds-dash">—</span>}
                         </td>
                         <td className="ds-td-num ds-td-muted">{fmt(c.invoice_count)}</td>
+                        <td className="ds-td-num ds-member-cell" title={memberTitle(c)}>
+                          <b>{fmt(c.member_qty)}</b>
+                          {c.member_qty !== c.total_qty && <div className="ds-member-sub">من {fmt(c.total_qty)}</div>}
+                        </td>
+                        <td className="ds-td-num" title={memberTitle(c)}>{fmt(c.member_revenue)}</td>
                         <td className="ds-td-num ds-td-bold">{c.asp != null ? c.asp.toFixed(2) : <span className="ds-dash">—</span>}</td>
                         <td className="ds-td-num">{c.chilled_asp != null ? c.chilled_asp.toFixed(2) : <span className="ds-dash">—</span>}</td>
                         {[0, 1, 2].map(idx => {
@@ -2873,7 +2890,7 @@ export default function SpecialCustomersPage() {
                       </tr>
                     ))}
                     {sortedCusts.length === 0 && (
-                      <tr><td colSpan={13} className="ds-empty">لا توجد بيانات</td></tr>
+                      <tr><td colSpan={15} className="ds-empty">لا توجد بيانات</td></tr>
                     )}
                   </tbody>
                 </table>

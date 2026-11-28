@@ -139,6 +139,36 @@ async function latestInvoiceNames(codes) {
   return out;
 }
 
+/* Membership periods per customer, from the add/remove log + the list's add date.
+   Each period is { s: 'YYYY-MM-DD' (inclusive), e: 'YYYY-MM-DD' (exclusive, the removal day) | null }.
+   Dates are Riyadh calendar days. A removal with no logged add (customer predates the log) opens at
+   '1900-01-01'; a current member with no logged add starts at its `added_at`. */
+async function membershipIntervals() {
+  const [log, list] = await Promise.all([
+    pool.query(`SELECT customer_code, action, to_char(done_at AT TIME ZONE 'Asia/Riyadh', 'YYYY-MM-DD') AS d
+                FROM special_customer_list_log ORDER BY done_at, id`).catch(() => ({ rows: [] })),
+    pool.query(`SELECT customer_code, to_char(COALESCE(added_at, uploaded_at) AT TIME ZONE 'Asia/Riyadh', 'YYYY-MM-DD') AS d
+                FROM special_customers`),
+  ]);
+  const inList = new Map(list.rows.map(r => [r.customer_code, r.d]));
+  const ev = new Map();
+  log.rows.forEach(r => { if (!ev.has(r.customer_code)) ev.set(r.customer_code, []); ev.get(r.customer_code).push(r); });
+  const out = new Map();
+  for (const code of new Set([...inList.keys(), ...ev.keys()])) {
+    const ivs = []; let open = null;
+    for (const e of ev.get(code) || []) {
+      if (e.action === 'add') { if (open == null) open = e.d; }
+      else { ivs.push({ s: open ?? '1900-01-01', e: e.d }); open = null; }
+    }
+    if (inList.has(code)) {
+      if (open != null) ivs.push({ s: open, e: null });
+      else ivs.push({ s: inList.get(code) || '1900-01-01', e: null }); // member with no open logged add
+    }
+    out.set(code, ivs.filter(iv => !iv.e || iv.e > iv.s));
+  }
+  return { intervals: out, inList };
+}
+
 /* ── Constants ────────────────────────────────────────────── */
 // The customer_code segment now lives in the special_customers table
 // (see migration 087) instead of a hardcoded JS array, so it can be
@@ -503,7 +533,7 @@ router.get('/summary', verifyToken, applyRegionFilter, async (req, res) => {
     /* ── Helper: top customers ─────────────────────────────── */
     async function topCustomers(period) {
       const { params, periodSql, bSql, repSql } = baseParams(period);
-      const r = await pool.query(`
+      const custAgg = (filterSql, extra = []) => pool.query(`
         SELECT
           sa.customer_code,
           MAX(sa.customer_name)                       AS customer_name,
@@ -517,10 +547,50 @@ router.get('/summary', verifyToken, applyRegionFilter, async (req, res) => {
           COALESCE(SUM(sa.net_revenue) FILTER (WHERE TRIM(COALESCE(sa.item_category_en,'')) LIKE 'دجاج مبرد%'),0)::numeric AS chilled_revenue
         FROM sales_activity sa
         WHERE ${periodSql}
-          AND ${CATEGORY_FILTER}${bSql}${repSql}
+          AND ${filterSql}${bSql}${repSql}
         GROUP BY sa.customer_code
         ORDER BY total_qty DESC
-      `, params);
+      `, [...params, ...extra]);
+      const r = await custAgg(CATEGORY_FILTER);
+
+      /* Customers REMOVED from the list who are no longer members: listed too (flag removed_from_list)
+         when they had sales in the period, since their in-list sales count in the membership columns. */
+      const { intervals } = await membershipIntervals();
+      const removedCodes = [...intervals.entries()]
+        .filter(([code, ivs]) => ivs.length && ivs.every(iv => iv.e) && !r.rows.some(x => x.customer_code === code))
+        .map(([code]) => code);
+      if (removedCodes.length) {
+        const rr = await custAgg(`sa.customer_code = ANY($${params.length + 1}::text[])`, [removedCodes]);
+        rr.rows.forEach(x => { x.removed_from_list = true; r.rows.push(x); });
+      }
+
+      /* Membership qty / value: only invoices dated inside a membership period (add day … day before removal) */
+      const ivCodes = [], ivS = [], ivE = [];
+      intervals.forEach((ivs, code) => ivs.forEach(iv => { ivCodes.push(code); ivS.push(iv.s); ivE.push(iv.e); }));
+      const memBy = new Map();
+      if (ivCodes.length) {
+        const k = params.length;
+        const mem = await pool.query(`
+          SELECT sa.customer_code, COALESCE(SUM(sa.qty),0)::numeric AS qty, COALESCE(SUM(sa.net_revenue),0)::numeric AS revenue
+          FROM sales_activity sa
+          JOIN unnest($${k + 1}::text[], $${k + 2}::date[], $${k + 3}::date[]) AS iv(code, s, e)
+            ON iv.code = sa.customer_code
+           AND make_date(sa.report_year::int, sa.month_num::int, COALESCE(sa.day, 1)::int) >= iv.s
+           AND (iv.e IS NULL OR make_date(sa.report_year::int, sa.month_num::int, COALESCE(sa.day, 1)::int) < iv.e)
+          WHERE ${periodSql}${bSql}${repSql}
+          GROUP BY sa.customer_code
+        `, [...params, ivCodes, ivS, ivE]);
+        mem.rows.forEach(m => memBy.set(m.customer_code, m));
+      }
+      r.rows.forEach(c => {
+        const m = memBy.get(c.customer_code);
+        c.member_qty = m ? Number(m.qty) : 0;
+        c.member_revenue = m ? Number(m.revenue) : 0;
+        const ivs = intervals.get(c.customer_code) || [];
+        c.member_since = ivs.length ? ivs[ivs.length - 1].s : null;
+        c.member_until = ivs.length ? ivs[ivs.length - 1].e : null;
+      });
+
       // Top 3 items per customer by net qty, each with its own weighted price
       const it = await pool.query(`
         SELECT customer_code, item_name, item_name_ar, qty, revenue FROM (
@@ -588,6 +658,8 @@ router.get('/summary', verifyToken, applyRegionFilter, async (req, res) => {
           branch_name: x.branch_name, salesrep_name: x.salesrep_name,
           total_qty: 0, total_returns: 0, invoice_count: 0, revenue: 0, chilled_qty: 0, chilled_revenue: 0,
           top_items: [], no_sales: true, last_sale_date: x.last_date || null,
+          member_qty: 0, member_revenue: 0,
+          member_since: (intervals.get(x.customer_code) || []).slice(-1)[0]?.s || null, member_until: null,
         }));
       return r.rows;
     }
@@ -730,6 +802,12 @@ router.get('/summary', verifyToken, applyRegionFilter, async (req, res) => {
         top_items:   c.top_items || [],
         no_sales:    !!c.no_sales,               // in the list but no sales line at all in the period
         last_sale_date: c.last_sale_date || null,
+        // sales counted only while the customer was in the list (add day … day before removal)
+        member_qty:      c.member_qty != null ? Number(c.member_qty) : null,
+        member_revenue:  c.member_revenue != null ? +Number(c.member_revenue).toFixed(2) : null,
+        member_since:    c.member_since || null,
+        member_until:    c.member_until || null,
+        removed_from_list: !!c.removed_from_list,
       })),
     });
 

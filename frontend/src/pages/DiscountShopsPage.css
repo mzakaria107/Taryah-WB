@@ -1486,3 +1486,6 @@
 .ds-cust-qty-btn.is-on { background: #1e293b; color: #fff; border-color: #1e293b; }
 .ds-cust-qty-btn.is-zero.is-on { background: #b91c1c; border-color: #b91c1c; }
 .ds-no-sales-tag { font-size: 0.66rem; color: #b91c1c; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Special customers — membership-period sales */
+.ds-member-cell { background: #f0fdf4; }
+.ds-member-sub { font-size: 0.64rem; color: #94a3b8; font-weight: 400; }

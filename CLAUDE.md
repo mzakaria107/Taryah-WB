@@ -3818,6 +3818,17 @@ The «طباعة عقد عميل» tab was removed from the special-customers pa
 JSX, `special_customer_contracts` table and `/contracts` endpoints are untouched, so it can be restored
 by re-adding the one tab entry). Discount Shops keeps its contract tab.
 
+**Membership-period sales (28 Nov 2026)**: customers tab gained «كمية فترة العضوية» / «قيمة فترة العضوية» —
+only invoices dated inside the customer's membership: from the add day (inclusive) to the removal day
+(exclusive), Riyadh dates. `membershipIntervals()` builds the periods from `special_customer_list_log`
+(add/remove in order) plus `special_customers.added_at` for members with no logged add; a removal with
+no logged add starts at 1900-01-01 (pre-log membership). Customers REMOVED from the list (all periods
+closed) and with sales in the period are appended with `removed_from_list` («محذوف من القائمة في …» tag),
+because their in-list sales belong to the segment; their other columns are their full-period figures.
+Response fields: `member_qty`, `member_revenue`, `member_since`, `member_until`. **Caveat:** members
+that predate the log (14 Nov 2026) have `added_at` back-filled from the last upload time, so their
+membership may start later than reality. Verified locally on added / removed / pre-log cases.
+
 **Names = latest invoice name (28 Nov 2026)**: `preferArabicNames()` (used by every name on the page —
 summary, list, incentive baseline…) now first takes the name on the customer's MOST RECENT invoice
 (`latestInvoiceNames()`: newest `sales_activity` line by year/month/day/upload time, else newest

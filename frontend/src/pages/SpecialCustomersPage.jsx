@@ -2230,6 +2230,13 @@ export default function SpecialCustomersPage() {
               sub={`الشهر الماضي: ${fmt(prev?.total_qty)}`}
               deviation={dev?.qty_pct}
             />
+            {/* Qty sold only while each customer was in the list (incl. customers removed later) */}
+            <KpiCard big
+              icon="🏷️" accent="green"
+              label="كمية فترة العضوية"
+              value={fmt((d.customers || []).reduce((t, c) => t + (Number(c.member_qty) || 0), 0))}
+              sub="فواتير العميل أثناء وجوده بالقائمة فقط"
+            />
             <KpiCard big
               icon="📅" accent="blue"
               label="المتوسط اليومي"

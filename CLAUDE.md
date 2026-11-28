@@ -3828,6 +3828,8 @@ because their in-list sales belong to the segment; their other columns are their
 Response fields: `member_qty`, `member_revenue`, `member_since`, `member_until`. **Caveat:** members
 that predate the log (14 Nov 2026) have `added_at` back-filled from the last upload time, so their
 membership may start later than reality. Verified locally on added / removed / pre-log cases.
+A «كمية فترة العضوية» KPI card sits next to «إجمالي الكمية» (sum of `member_qty` over `customers[]`, which
+includes customers removed later); no extra API call.
 
 **Names = latest invoice name (28 Nov 2026)**: `preferArabicNames()` (used by every name on the page —
 summary, list, incentive baseline…) now first takes the name on the customer's MOST RECENT invoice

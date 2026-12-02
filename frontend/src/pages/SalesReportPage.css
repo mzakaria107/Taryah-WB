@@ -1322,3 +1322,24 @@
 .srp-sort-ic { font-size: 0.68rem; opacity: 0.55; }
 .srp-th-sort.is-sorted .srp-sort-ic { opacity: 1; color: #0369a1; }
 @media print { .srp-sort-ic { display: none; } }
+
+/* ── Main sales table: horizontal scroll with the first column frozen ──
+   RTL → the first column sits on the right, so it sticks to right: 0. Each frozen cell takes its
+   row's background (inherit) so the scrolled cells pass underneath it. */
+.srp-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.srp-table--main th:first-child,
+.srp-table--main td:first-child {
+  position: sticky; right: 0; z-index: 2;
+  background: inherit;
+  box-shadow: -6px 0 6px -6px rgba(15, 23, 42, .25);
+}
+.srp-table--main thead th:first-child { z-index: 3; background: #f8fafc; }
+.srp-region-type { border-bottom: 1px solid #bfdbfe; }
+@media (max-width: 760px) {
+  .srp-table--main th:first-child,
+  .srp-table--main td:first-child { min-width: 150px; max-width: 58vw; white-space: normal; }
+}
+@media print {
+  .srp-table-wrap { overflow: visible; }
+  .srp-table--main th:first-child, .srp-table--main td:first-child { position: static; box-shadow: none; }
+}

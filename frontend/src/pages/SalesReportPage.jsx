@@ -204,11 +204,12 @@ function CustomerBlock({ cust, showRet = false, sort = null }) {
   return (
     <>
       <tr className="srp-cust-row" onClick={() => setOpen(v => !v)}>
-        <td className="srp-td srp-td-cust" colSpan={2}>
+        <td className="srp-td srp-td-cust">
           <span className="srp-toggle-btn">{open ? <ChevronDown size={12}/> : <ChevronLeft size={12}/>}</span>
           {custLabel(cust)}
           <span className="srp-rep-items-count">{items.length} صنف</span>
         </td>
+        <td className="srp-td srp-td-type" />
         <td className="srp-td srp-td-num srp-cust-num"><NetVal n={cust.qty} isQty /></td>
         <td className="srp-td srp-td-num srp-cust-num srp-td-total"><NetVal n={cust.total} /></td>
         <td className="srp-td srp-td-num srp-td-inv srp-cust-num">{fmtInv(invCount(cust.lines))}</td>
@@ -233,12 +234,13 @@ function RepBlock({ rep, defaultOpen = false, showRet = false, sort = null }) {
   return (
     <>
       <tr className="srp-rep-row" onClick={() => setOpen(v => !v)}>
-        <td className="srp-td srp-td-rep" colSpan={2}>
+        <td className="srp-td srp-td-rep">
           <span className="srp-toggle-btn">{open ? <ChevronDown size={13}/> : <ChevronLeft size={13}/>}</span>
           <span className="srp-rep-avatar">{rep.repName.charAt(0)}</span>
           {rep.repName}
           <span className="srp-rep-items-count">{customers ? `${customers.length} عميل · ` : ''}{items.length} صنف</span>
         </td>
+        <td className="srp-td srp-td-type" />
         <td className="srp-td srp-td-num srp-rep-num"><NetVal n={rep.qty} isQty /></td>
         <td className="srp-td srp-td-num srp-rep-num srp-td-total"><NetVal n={rep.total} /></td>
         <td className="srp-td srp-td-num srp-td-inv srp-rep-num">{fmtInv(invCount(rep.items))}</td>
@@ -261,7 +263,7 @@ function RegionBlock({ region, rank, showRet = false, sort = null }) {
   return (
     <>
       <tr className="srp-region-row" onClick={() => setOpen(v => !v)}>
-        <td className="srp-td srp-region-name" colSpan={2}>
+        <td className="srp-td srp-region-name">
           <span className="srp-toggle-btn srp-toggle-btn--region">
             {open ? <ChevronDown size={15}/> : <ChevronLeft size={15}/>}
           </span>
@@ -269,6 +271,7 @@ function RegionBlock({ region, rank, showRet = false, sort = null }) {
           📍 {region.regionName}
           <span className="srp-region-meta">{region.repsCount} مندوب</span>
         </td>
+        <td className="srp-td srp-td-type srp-region-type" />
         <td className="srp-td srp-td-num srp-region-num"><NetVal n={region.qty} isQty bold /></td>
         <td className="srp-td srp-td-num srp-region-num srp-td-total"><NetVal n={region.total} bold /></td>
         <td className="srp-td srp-td-num srp-td-inv srp-region-num"><strong>{fmtInv(invCount(region.reps.flatMap(r => r.items)))}</strong></td>
@@ -1488,7 +1491,7 @@ function SalesContent({ period }) {
         ) : regions.length === 0 ? (
           <div className="srp-empty">لا توجد بيانات متاحة</div>
         ) : (
-          <table className="srp-table">
+          <table className="srp-table srp-table--main">
             <thead>
               <tr className="srp-thead-row">
                 <SortTh k="name" className="srp-th srp-th-name">المنطقة / المندوب / العميل / الصنف</SortTh>
@@ -1509,7 +1512,8 @@ function SalesContent({ period }) {
             </tbody>
             <tfoot>
               <tr className="srp-tfoot-row">
-                <td className="srp-td" colSpan={2}><strong>الإجمالي الكلي (صافي)</strong></td>
+                <td className="srp-td"><strong>الإجمالي الكلي (صافي)</strong></td>
+                <td className="srp-td" />
                 <td className="srp-td srp-td-num"><NetVal n={regions.reduce((s,r)=>s+r.qty,0)} isQty bold /></td>
                 <td className="srp-td srp-td-num srp-td-total">
                   <NetVal n={regions.reduce((s,r)=>s+r.total,0)} bold />

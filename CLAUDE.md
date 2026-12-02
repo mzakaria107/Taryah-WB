@@ -4138,3 +4138,12 @@ items inside a customer/rep — and each level's value comes from its own lines 
 value, unique invoices, unique customers, bad/good returns, weighted ASP, type, name), so «عدد الفواتير»
 orders reps by their own unique invoices, etc. Nulls sink to the bottom. The 🏆 stays on the top-value
 region (rank from the report order). Checked headless (qty and ASP, both directions).
+
+## Sales report main table — horizontal scroll + frozen first column (2 Dec 2026)
+`.srp-table-wrap` was `overflow: hidden`, so on a phone the columns left of the visible area could not
+be reached. It now scrolls (`overflow-x: auto`), and the main table (`.srp-table--main`) freezes its first
+column (`position: sticky; right: 0` — RTL, background `inherit` from the row, shadow seam; header cell
+z-index 3; static in print). The region / rep / customer rows and the footer used `colSpan={2}` across
+name + type — split into the name cell + an empty type cell so only ONE column is frozen at every level.
+On ≤ 760px the frozen column is 150px … 58vw and wraps. Checked headless at 400px: table scrollWidth
+1001 vs 362 visible, scrolling to the far left keeps the first column at the same x.

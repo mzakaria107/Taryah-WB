@@ -66,7 +66,7 @@ function DebtCards({ cards, className = '', pfirst = false }) {
         {cards.months.map(m => (
           <div key={m.key} className="rd-debt-card rd-debt-card--month">
             <span className="rd-debt-card-lbl">{m.label}</span>
-            <span className="rd-debt-card-val">{fmt(m.amount)}</span>
+            <span className="rd-debt-card-val">{fmtInt(m.amount)}</span>
             <span className="rd-debt-card-sub">{m.count} فاتورة · {m.pct.toFixed(1)}%</span>
           </div>
         ))}
@@ -76,7 +76,7 @@ function DebtCards({ cards, className = '', pfirst = false }) {
         {cards.buckets.map(b => (
           <div key={b.key} className={`rd-debt-card rd-debt-card--${b.key}${b.amount ? '' : ' is-empty'}`}>
             <span className="rd-debt-card-lbl">{b.label}</span>
-            <span className="rd-debt-card-val">{fmt(b.amount)}</span>
+            <span className="rd-debt-card-val">{fmtInt(b.amount)}</span>
             <span className="rd-debt-card-sub">{b.count} فاتورة · {b.pct.toFixed(1)}%</span>
           </div>
         ))}
@@ -610,7 +610,7 @@ export default function RepDebtPage() {
               <div className="rd-kpi-icon"><AlertCircle size={20} /></div>
               <div className="rd-kpi-body">
                 <div className="rd-kpi-val">
-                  {fmt((activeTab === 'customers' ? custSummary : invSummary).total_balance)} <span className="rd-kpi-unit">ر.س</span>
+                  {fmtInt((activeTab === 'customers' ? custSummary : invSummary).total_balance)} <span className="rd-kpi-unit">ر.س</span>
                 </div>
                 <div className="rd-kpi-lbl">صافي المديونية{filtersActive ? ' (بعد الاستبعاد)' : ' الإجمالية'}</div>
               </div>

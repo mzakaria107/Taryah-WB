@@ -3752,6 +3752,7 @@ the on-screen cards; on the customers tab the screen copy is `rd-no-print` and a
 (`rd-debt-cards--print`, `data-pfirst`) sits at the top of `.rd-print-pages-inner`, so
 `measurePrintPages` measures its real height at 1046px and adds it to page 1's reserve — page 1 just
 takes fewer rows instead of overflowing.
+Card values and the «صافي المديونية» KPI show whole riyals (`fmtInt`, 2 Dec 2026); the tables keep 2 decimals.
 
 ## Rep debt page — «كود العميل» column on the invoices tab (3 Nov 2026)
 

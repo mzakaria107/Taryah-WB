@@ -4088,7 +4088,7 @@ qty / value / invoices / customers / ASP; items under it are merged per customer
 feed carries the customer columns (else items sit directly under the rep, as before). Excel gains
 «رقم العميل» / «اسم العميل» and is one row per rep × customer × item. Checked headless with mocked data.
 The monthly tab labels that column / KPI / Excel header «عدد العملاء» (`custColLabel`); daily keeps «عدد العملاء / الزيارات».
-**BAD RETURN / GOOD RETURN (daily tab only, `showRet = !isMonthly`)**: `normalizeRow` reads any header
+**BAD RETURN / GOOD RETURN — HIDDEN for now (`showRet = false`, user asked to remove them; set it back to `!isMonthly` to restore)**: `normalizeRow` reads any header
 containing «Bad Return» / «Good Return» (also مرتجع تالف / مرتجع سليم) into `badRet` / `goodRet` (null when
 absent → «—»). qty / total now use `findMain`, which skips return headers — otherwise «Bad Return Qty»
 would satisfy the loose 'qty' match and «Total Bad Return» the 'total' match. Lines with qty 0 and value 0

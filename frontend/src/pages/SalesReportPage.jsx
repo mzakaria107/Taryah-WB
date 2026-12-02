@@ -564,8 +564,9 @@ function SalesContent({ period }) {
   const isMonthly  = period === 'monthly';
   // Monthly tab names the unique-customer column plainly; the daily one keeps «/ الزيارات».
   const custColLabel = isMonthly ? 'عدد العملاء' : 'عدد العملاء / الزيارات';
-  // BAD RETURN / GOOD RETURN columns — daily tab only.
-  const showRet = !isMonthly;
+  // BAD RETURN / GOOD RETURN columns — hidden for now at the user's request (2 Dec 2026).
+  // Set to `!isMonthly` to bring them back on the daily tab; the backend still parses both columns.
+  const showRet = false;
   const fetchFn    = isMonthly ? api.monthly        : api.today;
   const refreshFn  = isMonthly ? api.monthlyRefresh : api.todayRefresh;
   const queryKey   = isMonthly ? 'sales-report-monthly' : 'sales-report-today';

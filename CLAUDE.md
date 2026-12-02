@@ -3663,6 +3663,14 @@ of its 7 category fragments now matches `= ANY($n::text[])` instead of `= LOWER(
 still works). UI: `SmMultiSelect` in SummaryPage.jsx (checkboxes, «جميع الفئات» resets, «فقط» per row).
 Verified locally: one category 160, two 210 (= +50 of the second), all 217.
 
+## Aging by period — current-year debt month-by-month cards (2 Dec 2026)
+
+`AgingByPeriodPage.jsx` `monthCards`: a «دين {year} شهر بشهر» row under the year cards — one card per
+month column (`kind: 'month'`), amount = sum of that month over the customers shown (same bad-debt and
+match filters as the table; built from the original month columns so it works in both tabs), plus the
+number of customers with a balance in that month and the month's share of the current-year debt.
+Months with zero debt are dimmed.
+
 ## Debt aging page — compact customers table (17 Nov 2026)
 
 `.age-table--cust` overrides (end of AgingPage.css): smaller font / padding, wrapping headers, code

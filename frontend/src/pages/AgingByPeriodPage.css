@@ -269,3 +269,15 @@
 .abp-table td.abp-td--pay-date { text-align: center; white-space: nowrap; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .abp-table .abp-pay-ago { font-size: 0.6rem; color: var(--color-text-muted, #64748b); }
 .abp-table td.abp-td--pay-amount { text-align: center; color: #15803d; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ── Current-year debt, month by month ── */
+.abp-month-kpis { margin: 4px 0 14px; }
+.abp-month-kpis-title { font-size: 0.8rem; font-weight: 700; color: var(--color-text-muted, #64748b); margin-bottom: 6px; }
+.abp-month-kpis-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.abp-month-kpi { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px;
+  background: var(--color-surface, #fff); border: 1px solid var(--color-border, #e2e8f0); border-top: 3px solid #f59e0b; }
+.abp-month-kpi.is-empty { opacity: 0.55; border-top-color: #cbd5e1; }
+.abp-month-kpi-label { font-size: 0.74rem; color: var(--color-text-muted, #64748b); font-weight: 600; }
+.abp-month-kpi-value { font-size: 1.05rem; font-weight: 800; font-family: var(--font-en); color: var(--color-text, #1e293b); direction: ltr; text-align: right; }
+.abp-month-kpi-sub { font-size: 0.68rem; color: #94a3b8; }
+@media print { .abp-month-kpi { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

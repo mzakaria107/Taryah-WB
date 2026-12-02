@@ -246,6 +246,24 @@ export default function AgingByPeriodPage() {
     .filter(p => p.kind === 'month' || p.kind === 'curyear')
     .reduce((s, p) => s + Number(totals[p.key] || 0), 0);
 
+  /* One card per month of the current year — from the month columns of the ORIGINAL customers
+     (so it works in both tabs), with the same bad-debt / match filters the table applies. */
+  const monthCards = useMemo(() => {
+    let list = filteredCustomers;
+    if (badDebtFilter === 'only')    list = list.filter(c => c.bad_debt);
+    if (badDebtFilter === 'exclude') list = list.filter(c => !c.bad_debt);
+    if (matchFilter === 'matched')   list = list.filter(c => (c.reconciliation_count || 0) > 0);
+    if (matchFilter === 'unmatched') list = list.filter(c => !(c.reconciliation_count > 0));
+    const months = filteredPeriods.filter(p => p.kind === 'month');
+    const cards = months.map(p => {
+      const vals = list.map(c => Number(c.by_period[p.key] || 0));
+      return { key: p.key, label: p.label, amount: vals.reduce((a, b) => a + b, 0), count: vals.filter(v => v !== 0).length };
+    });
+    const yearSum = cards.reduce((a, c) => a + c.amount, 0);
+    cards.forEach(c => { c.pct = yearSum ? (c.amount / yearSum) * 100 : 0; });
+    return cards;
+  }, [filteredCustomers, filteredPeriods, badDebtFilter, matchFilter]);
+
   const onSort = col => {
     if (sortBy === col) setSortDir(d => (d === 'desc' ? 'asc' : 'desc'));
     else { setSortBy(col); setSortDir('desc'); }
@@ -576,6 +594,21 @@ export default function AgingByPeriodPage() {
               <span className="age-kpi-value">{fmt(curYearTotal)}</span>
             </div>
           </div>
+
+          {monthCards.length > 0 && (
+            <div className="abp-month-kpis">
+              <div className="abp-month-kpis-title">دين {curYear} شهر بشهر</div>
+              <div className="abp-month-kpis-grid">
+                {monthCards.map(m => (
+                  <div key={m.key} className={`abp-month-kpi${m.amount ? '' : ' is-empty'}`}>
+                    <span className="abp-month-kpi-label">{m.label}</span>
+                    <span className="abp-month-kpi-value">{fmt(m.amount)}</span>
+                    <span className="abp-month-kpi-sub">{m.count} عميل · {m.pct.toFixed(1)}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {badDebtStats.count > 0 && (
             <div className="age-kpis abp-bd-kpis">

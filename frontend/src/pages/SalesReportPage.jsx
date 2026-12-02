@@ -546,6 +546,8 @@ function ItemMatrixSection({ regions }) {
 /* ── Sales Content (shared between tabs) ─────────────────────── */
 function SalesContent({ period }) {
   const isMonthly  = period === 'monthly';
+  // Monthly tab names the unique-customer column plainly; the daily one keeps «/ الزيارات».
+  const custColLabel = isMonthly ? 'عدد العملاء' : 'عدد العملاء / الزيارات';
   const fetchFn    = isMonthly ? api.monthly        : api.today;
   const refreshFn  = isMonthly ? api.monthlyRefresh : api.todayRefresh;
   const queryKey   = isMonthly ? 'sales-report-monthly' : 'sales-report-today';
@@ -721,7 +723,7 @@ function SalesContent({ period }) {
               'الكمية':          item.qty,
               'الإجمالي (ر.س)': item.total,
               'عدد الفواتير':    item.txns ? item.txns.size : '',
-              'عدد العملاء / الزيارات': item.custs ? item.custs.size : '',
+              [custColLabel]:    item.custs ? item.custs.size : '',
               'متوسط السعر':     avg != null ? +avg.toFixed(2) : '',
             });
           }));
@@ -1261,7 +1263,7 @@ function SalesContent({ period }) {
           value={kpi.invoiceCount == null ? '—' : fmtInv(kpi.invoiceCount)}
           sub={kpi.invoiceCount == null ? 'التقرير بدون Transaction ID' : 'فواتير غير مكررة'}
           color="#4f46e5" loading={isLoading} />
-        <KpiCard icon={<Users size={20}/>} label="عدد العملاء / الزيارات"
+        <KpiCard icon={<Users size={20}/>} label={custColLabel}
           value={kpi.customerCount == null ? '—' : fmtInv(kpi.customerCount)}
           sub={kpi.customerCount == null ? 'التقرير بدون External Id' : 'عملاء غير مكررين'}
           color="#0f766e" loading={isLoading} />
@@ -1287,7 +1289,7 @@ function SalesContent({ period }) {
                 <th className="srp-th srp-th-num">الكمية</th>
                 <th className="srp-th srp-th-num srp-th-total">الإجمالي (ر.س)</th>
                 <th className="srp-th srp-th-num srp-th-inv">عدد الفواتير</th>
-                <th className="srp-th srp-th-num srp-th-inv">عدد العملاء / الزيارات</th>
+                <th className="srp-th srp-th-num srp-th-inv">{custColLabel}</th>
                 <th className="srp-th srp-th-num srp-th-avg">متوسط السعر</th>
               </tr>
             </thead>

@@ -4087,3 +4087,4 @@ no column → «—».
 qty / value / invoices / customers / ASP; items under it are merged per customer. Only shown when the
 feed carries the customer columns (else items sit directly under the rep, as before). Excel gains
 «رقم العميل» / «اسم العميل» and is one row per rep × customer × item. Checked headless with mocked data.
+The monthly tab labels that column / KPI / Excel header «عدد العملاء» (`custColLabel`); daily keeps «عدد العملاء / الزيارات».

@@ -4111,7 +4111,7 @@ cr=580 cached 60 s (`badIndexCached`, failures not cached); `showRet = true`. Th
 as complete as cr=580's own date range — a memo in the month but outside cr=580's period reads as good.
 **Returns KPI cards split (same day)**: each memo line also carries `badVal` / `goodVal` — its |value|
 split in the same proportion as the quantity. The single «المرتجعات» card becomes «مرتجعات صالحة» and
-«مرتجعات تالفة» (value + quantity, summed client-side so they follow the filters); the old card returns
+«مرتجعات تالفة» (quantity big, value as the sub line, summed client-side so they follow the filters); the old card returns
 when no split is available (cr=580 failed).
 Unit-tested on synthetic tables; the real cr=580 layout (its Transaction ID column name/format) could
 not be inspected from the sandbox — if `matched_lines` stays 0 while bad returns exist, compare the

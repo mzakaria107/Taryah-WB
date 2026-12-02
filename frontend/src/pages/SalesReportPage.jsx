@@ -1298,10 +1298,10 @@ function SalesContent({ period }) {
           color="#0f766e" loading={isLoading} />
         {kpi.retGoodQty != null || kpi.retBadQty != null ? (<>
           <KpiCard icon={<RotateCcw size={20}/>} label="مرتجعات صالحة"
-            value={`${fmtKpi(kpi.retGoodVal)} ر.س`} sub={`الكمية: ${fmtKpi(kpi.retGoodQty)}`}
+            value={`${fmtKpi(kpi.retGoodQty)} قطعة`} sub={`القيمة: ${fmtKpi(kpi.retGoodVal)} ر.س`}
             color="#16a34a" loading={isLoading} />
           <KpiCard icon={<RotateCcw size={20}/>} label="مرتجعات تالفة"
-            value={`${fmtKpi(kpi.retBadVal)} ر.س`} sub={`الكمية: ${fmtKpi(kpi.retBadQty)}`}
+            value={`${fmtKpi(kpi.retBadQty)} قطعة`} sub={`القيمة: ${fmtKpi(kpi.retBadVal)} ر.س`}
             color="#dc2626" loading={isLoading} />
         </>) : (
           <KpiCard icon={<RotateCcw size={20}/>} label="المرتجعات"

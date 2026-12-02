@@ -4130,3 +4130,11 @@ Checked headless with mocked dated data.
 **Daily tab (same day)**: the daily feed has no dates (one day), so the same section switches to
 «متوسط السعر اليوم» — a ranked bar list per branch / rep (bars from zero, top row green with the
 glowing number). Same toggle and filters.
+
+## Sales report main table — sort by any column (2 Dec 2026)
+Every header of the daily/monthly main table is clickable (`SortTh`): ▼ descending → ▲ ascending → off
+(report order). `sortLevel()` sorts EVERY level — regions, reps inside a region, customers inside a rep,
+items inside a customer/rep — and each level's value comes from its own lines via `metricOf()` (qty,
+value, unique invoices, unique customers, bad/good returns, weighted ASP, type, name), so «عدد الفواتير»
+orders reps by their own unique invoices, etc. Nulls sink to the bottom. The 🏆 stays on the top-value
+region (rank from the report order). Checked headless (qty and ASP, both directions).

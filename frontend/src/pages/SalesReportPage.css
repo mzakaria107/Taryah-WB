@@ -1314,3 +1314,11 @@
 .srp-asp-bar-row .srp-asp-val { font-size: 0.95rem; }
 @media (max-width: 640px) { .srp-asp-bar-row { grid-template-columns: 1fr 80px; } .srp-asp-bar-track { display: none; } }
 @media print { .srp-asp-bar-fill, .srp-asp-bar-row.is-top { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* Sortable headers (main sales table) */
+.srp-th-sort { cursor: pointer; user-select: none; }
+.srp-th-sort:hover { background: #eef2f7; }
+.srp-th-sort.is-sorted { background: #e0f2fe; }
+.srp-sort-ic { font-size: 0.68rem; opacity: 0.55; }
+.srp-th-sort.is-sorted .srp-sort-ic { opacity: 1; color: #0369a1; }
+@media print { .srp-sort-ic { display: none; } }

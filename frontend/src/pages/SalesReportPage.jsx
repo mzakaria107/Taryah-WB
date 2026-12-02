@@ -100,6 +100,35 @@ function RetCells({ items, cls = '' }) {
   </>);
 }
 
+/* ── Column sort for the main table (every level: region / rep / customer / item) ──
+   A column's value is computed from the level's own lines, so sorting by «عدد الفواتير» orders reps
+   by their unique invoices, customers by theirs, and so on. Null values always sink to the bottom. */
+function metricOf(key, lines) {
+  switch (key) {
+    case 'qty':   return lines.reduce((t, i) => t + i.qty, 0);
+    case 'total': return lines.reduce((t, i) => t + i.total, 0);
+    case 'inv':   return invCount(lines);
+    case 'cust':  return custCount(lines);
+    case 'bad':   return retSum(lines, 'badRet');
+    case 'good':  return retSum(lines, 'goodRet');
+    case 'asp': { const q = lines.reduce((t, i) => t + i.qty, 0); return q ? lines.reduce((t, i) => t + i.total, 0) / Math.abs(q) : null; }
+    case 'type':  return lines[0]?.itemType || '';
+    default:      return null;
+  }
+}
+function sortLevel(list, sort, linesOf, nameOf) {
+  if (!sort) return list;
+  const dir = sort.dir === 'asc' ? 1 : -1;
+  const vals = list.map(x => ({ x, v: sort.key === 'name' ? nameOf(x) : metricOf(sort.key, linesOf(x)) }));
+  vals.sort((a, b) => {
+    if (a.v == null && b.v == null) return 0;
+    if (a.v == null) return 1;
+    if (b.v == null) return -1;
+    return typeof a.v === 'string' ? dir * a.v.localeCompare(b.v, 'ar') : dir * (a.v - b.v);
+  });
+  return vals.map(o => o.x);
+}
+
 /* ── Item row ────────────────────────────────────────────────── */
 function ItemRow({ item, nested = false, showRet = false }) {
   const isReturn = item.qty < 0 || item.total < 0;
@@ -169,9 +198,9 @@ function groupByCustomer(items) {
 const custLabel = c => (c.code ? `${c.name || 'بدون اسم'} (${c.code})` : (c.name || 'عميل غير محدد'));
 
 /* ── Customer block (between rep and items) ─────────────────── */
-function CustomerBlock({ cust, showRet = false }) {
+function CustomerBlock({ cust, showRet = false, sort = null }) {
   const [open, setOpen] = useState(false);
-  const items = useMemo(() => mergeItems(cust.lines), [cust.lines]);
+  const items = useMemo(() => sortLevel(mergeItems(cust.lines), sort, i => [i], i => i.itemName), [cust.lines, sort]);
   return (
     <>
       <tr className="srp-cust-row" onClick={() => setOpen(v => !v)}>
@@ -195,11 +224,12 @@ function CustomerBlock({ cust, showRet = false }) {
 }
 
 /* ── Rep block ───────────────────────────────────────────────── */
-function RepBlock({ rep, defaultOpen = false, showRet = false }) {
+function RepBlock({ rep, defaultOpen = false, showRet = false, sort = null }) {
   const [open, setOpen] = useState(defaultOpen);
-  const items = useMemo(() => mergeItems(rep.items), [rep.items]);
+  const items = useMemo(() => sortLevel(mergeItems(rep.items), sort, i => [i], i => i.itemName), [rep.items, sort]);
   // Customer level only when the feed carries the customer columns; otherwise items directly.
-  const customers = useMemo(() => (rep.items.some(i => i.cust || i.custName) ? groupByCustomer(rep.items) : null), [rep.items]);
+  const customers = useMemo(() => (rep.items.some(i => i.cust || i.custName)
+    ? sortLevel(groupByCustomer(rep.items), sort, c => c.lines, c => custLabel(c)) : null), [rep.items, sort]);
   return (
     <>
       <tr className="srp-rep-row" onClick={() => setOpen(v => !v)}>
@@ -219,14 +249,14 @@ function RepBlock({ rep, defaultOpen = false, showRet = false }) {
         </td>
       </tr>
       {open && (customers
-        ? customers.map(c => <CustomerBlock key={c.key} cust={c} showRet={showRet} />)
+        ? customers.map(c => <CustomerBlock key={c.key} cust={c} showRet={showRet} sort={sort} />)
         : items.map(item => <ItemRow key={`${item.itemName}|${item.itemType || ''}`} item={item} showRet={showRet} />))}
     </>
   );
 }
 
 /* ── Region block ────────────────────────────────────────────── */
-function RegionBlock({ region, rank, showRet = false }) {
+function RegionBlock({ region, rank, showRet = false, sort = null }) {
   const [open, setOpen] = useState(rank === 0);
   return (
     <>
@@ -248,8 +278,8 @@ function RegionBlock({ region, rank, showRet = false }) {
           {region.qty !== 0 ? <strong>{fmtC(Math.abs(region.avgPrice ?? 0))}</strong> : '—'}
         </td>
       </tr>
-      {open && region.reps.map(rep => (
-        <RepBlock key={rep.repName} rep={rep} defaultOpen={region.reps.length === 1} showRet={showRet} />
+      {open && sortLevel(region.reps, sort, p => p.items, p => p.repName).map(rep => (
+        <RepBlock key={rep.repName} rep={rep} defaultOpen={region.reps.length === 1} showRet={showRet} sort={sort} />
       ))}
     </>
   );
@@ -695,6 +725,16 @@ function SalesContent({ period }) {
   // BAD / GOOD RETURN columns — daily and monthly. Bad = credit memos listed in NetSuite report
   // cr=580 (linked by Transaction ID); every other credit memo in the report = good.
   const showRet = true;
+  // Column sort: null = the report's own order; click a header → desc, again → asc, third → off.
+  const [tblSort, setTblSort] = useState(null);
+  const onSortCol = key => setTblSort(s => (!s || s.key !== key ? { key, dir: 'desc' } : s.dir === 'desc' ? { key, dir: 'asc' } : null));
+  const SortTh = ({ k, className, children }) => (
+    <th className={`${className} srp-th-sort${tblSort?.key === k ? ' is-sorted' : ''}`} onClick={() => onSortCol(k)}
+        title="ترتيب تصاعدي / تنازلي">
+      {children}
+      <span className="srp-sort-ic">{tblSort?.key === k ? (tblSort.dir === 'desc' ? ' ▼' : ' ▲') : ' ⇅'}</span>
+    </th>
+  );
   const fetchFn    = isMonthly ? api.monthly        : api.today;
   const refreshFn  = isMonthly ? api.monthlyRefresh : api.todayRefresh;
   const queryKey   = isMonthly ? 'sales-report-monthly' : 'sales-report-today';
@@ -1451,19 +1491,21 @@ function SalesContent({ period }) {
           <table className="srp-table">
             <thead>
               <tr className="srp-thead-row">
-                <th className="srp-th srp-th-name">المنطقة / المندوب / العميل / الصنف</th>
-                <th className="srp-th srp-th-type">النوع</th>
-                <th className="srp-th srp-th-num">الكمية</th>
-                <th className="srp-th srp-th-num srp-th-total">الإجمالي (ر.س)</th>
-                <th className="srp-th srp-th-num srp-th-inv">عدد الفواتير</th>
-                <th className="srp-th srp-th-num srp-th-inv">{custColLabel}</th>
-                {showRet && <th className="srp-th srp-th-num srp-th-bad">مرتجع تالف<br/><small>BAD RETURN</small></th>}
-                {showRet && <th className="srp-th srp-th-num srp-th-good">مرتجع سليم<br/><small>GOOD RETURN</small></th>}
-                <th className="srp-th srp-th-num srp-th-avg">متوسط السعر</th>
+                <SortTh k="name" className="srp-th srp-th-name">المنطقة / المندوب / العميل / الصنف</SortTh>
+                <SortTh k="type" className="srp-th srp-th-type">النوع</SortTh>
+                <SortTh k="qty" className="srp-th srp-th-num">الكمية</SortTh>
+                <SortTh k="total" className="srp-th srp-th-num srp-th-total">الإجمالي (ر.س)</SortTh>
+                <SortTh k="inv" className="srp-th srp-th-num srp-th-inv">عدد الفواتير</SortTh>
+                <SortTh k="cust" className="srp-th srp-th-num srp-th-inv">{custColLabel}</SortTh>
+                {showRet && <SortTh k="bad" className="srp-th srp-th-num srp-th-bad">مرتجع تالف<br/><small>BAD RETURN</small></SortTh>}
+                {showRet && <SortTh k="good" className="srp-th srp-th-num srp-th-good">مرتجع سليم<br/><small>GOOD RETURN</small></SortTh>}
+                <SortTh k="asp" className="srp-th srp-th-num srp-th-avg">متوسط السعر</SortTh>
               </tr>
             </thead>
             <tbody>
-              {regions.map((region, i) => <RegionBlock key={region.regionName} region={region} rank={i} showRet={showRet} />)}
+              {sortLevel(regions, tblSort, r => r.reps.flatMap(p => p.items), r => r.regionName).map(region => (
+                <RegionBlock key={region.regionName} region={region} rank={regions.indexOf(region)} showRet={showRet} sort={tblSort} />
+              ))}
             </tbody>
             <tfoot>
               <tr className="srp-tfoot-row">

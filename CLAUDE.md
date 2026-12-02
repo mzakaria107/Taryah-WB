@@ -4049,3 +4049,20 @@ client-side year filter narrows the cards by summing only `filteredPeriods`; bad
 apply like the month cards. Count = customers with a non-zero amount in the bucket; % of the cards'
 sum. Verified locally: buckets foot to each customer's total (incl. negative and undated rows).
 
+
+## Aging by period — daily snapshots of the month cards (2 Dec 2026)
+
+`aging_period_snapshots` (created lazily in `aging.js`, `ensureSnapTable`; the migration runner is
+blocked in prod) stores one snapshot per day at the finest grain the page filters on: customer ×
+names × region × route × customer_type × rep × period (same `m1..m12` / `yYYYY` / `unknown` keys) with
+the open/credit rule already applied. So the cards can be rebuilt for ANY filter combination on any
+past day with the same `buildAgingFilters` WHERE (minus its first condition). Today's rows are
+replaced by `refreshTodaySnapshot()` — at most every 10 min on request, plus hourly in the
+background (setInterval, advisory lock); past days are frozen.
+`GET /aging/by-period/snapshots` (same filters + `bad_debt`, `match`; bad-debt / match use the
+CURRENT flags) → `{ dates, series: [{date, by_period, counts}] }` for the current year.
+UI: «مقارنة بلقطة يوم» picker (default = first snapshot day, choice kept in localStorage
+`abp-snap-base`), total change pill, per-card ▲ increase (red) / ▼ decrease (green) amount and %,
+and an «التغير اليومي» table (vs the base day and vs the previous saved day; today = live figure).
+Days nobody/nothing snapshotted (server down) are simply missing. Verified locally: region / rep /
+Direct / search filters on snapshots match the live slices; headless render with mocked API, no errors.

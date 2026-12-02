@@ -291,3 +291,26 @@
 .abp-age-kpi--b90  { border-top-color: #f97316; }
 .abp-age-kpi--b120 { border-top-color: #ef4444; }
 .abp-age-kpi--bmax { border-top-color: #7f1d1d; }
+
+/* Snapshot comparison (month cards vs a saved day) */
+.abp-month-kpis-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.abp-month-kpis-head .abp-month-kpis-title { margin-bottom: 0; }
+.abp-snap-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.76rem; color: var(--color-text-muted, #64748b); }
+.abp-snap-bar select { font-size: 0.76rem; padding: 3px 6px; border: 1px solid #cbd5e1; border-radius: 6px; background: var(--color-surface, #fff); color: inherit; }
+.abp-snap-days-btn { font-size: 0.74rem; padding: 3px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: var(--color-surface, #fff); cursor: pointer; color: var(--color-text, #1e293b); }
+.abp-print-only { display: none; }
+.abp-snap-delta { font-size: 0.68rem; font-weight: 700; direction: rtl; }
+.abp-snap-delta.is-strong { font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; }
+.abp-snap-delta--up   { color: #dc2626; }
+.abp-snap-delta--down { color: #16a34a; }
+.abp-snap-delta--flat { color: #94a3b8; }
+.abp-snap-delta--up.is-strong   { background: #fee2e2; }
+.abp-snap-delta--down.is-strong { background: #dcfce7; }
+.abp-snap-table { margin-top: 10px; border-collapse: collapse; font-size: 0.78rem; background: var(--color-surface, #fff); }
+.abp-snap-table th, .abp-snap-table td { border: 1px solid #e2e8f0; padding: 5px 12px; text-align: right; white-space: nowrap; }
+.abp-snap-table th { background: #f8fafc; font-weight: 700; color: #475569; }
+.abp-snap-table td.num { font-family: var(--font-en); font-weight: 700; }
+@media print {
+  .abp-print-only { display: inline; }
+  .abp-snap-delta { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

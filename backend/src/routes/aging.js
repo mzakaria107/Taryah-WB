@@ -321,6 +321,135 @@ router.get('/', verifyToken, applyRegionFilter, async (req, res) => {
 ═══════════════════════════════════════════════════════════════ */
 const MONTHS_AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 
+/* ═══════════════════════════════════════════════════════════════
+   Daily debt snapshots for «دين السنة شهر بشهر» (aging by period)
+   One snapshot per day, stored at the finest grain the page filters on
+   (customer × names × region × route × type × rep × period), so ANY filter
+   combination — all regions, one region, one route, one rep, search,
+   Direct / Carrefour exclusions, bad-debt / match — can be rebuilt for any
+   past day with the same WHERE as the live page. Today's row set is
+   refreshed (at most every 10 min, and hourly in the background); past days
+   are frozen. Created lazily: the startup migration runner may be blocked.
+═══════════════════════════════════════════════════════════════ */
+let snapTableReady = null;
+function ensureSnapTable() {
+  if (!snapTableReady) {
+    snapTableReady = pool.query(`
+      CREATE TABLE IF NOT EXISTS aging_period_snapshots (
+        snap_date        DATE         NOT NULL,
+        snap_year        INT          NOT NULL,
+        customer_id      VARCHAR(100) NOT NULL,
+        customer_name    TEXT,
+        customer_name_en TEXT,
+        region_id        INT,
+        route_id         INT,
+        customer_type    TEXT,
+        sales_rep_name   TEXT,
+        period           VARCHAR(12)  NOT NULL,
+        amount           NUMERIC(14,2) NOT NULL,
+        taken_at         TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aps_date ON aging_period_snapshots (snap_date);
+    `).catch(err => { snapTableReady = null; throw err; });
+  }
+  return snapTableReady;
+}
+let lastSnapAt = 0;
+let snapRunning = null;
+async function refreshTodaySnapshot(force = false) {
+  if (!force && Date.now() - lastSnapAt < 10 * 60 * 1000) return;
+  if (snapRunning) return snapRunning;
+  snapRunning = (async () => {
+    await ensureSnapTable();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT pg_advisory_xact_lock(778201)`);
+      await client.query(`DELETE FROM aging_period_snapshots WHERE snap_date = CURRENT_DATE`);
+      await client.query(`
+        INSERT INTO aging_period_snapshots
+          (snap_date, snap_year, customer_id, customer_name, customer_name_en, region_id, route_id,
+           customer_type, sales_rep_name, period, amount)
+        SELECT CURRENT_DATE, EXTRACT(YEAR FROM CURRENT_DATE)::int,
+               i.customer_id, i.customer_name, i.customer_name_en, i.region_id, i.route_id,
+               i.customer_type::text, i.sales_rep_name,
+               CASE
+                 WHEN i.invoice_date IS NULL THEN 'unknown'
+                 WHEN EXTRACT(YEAR FROM i.invoice_date) <> EXTRACT(YEAR FROM CURRENT_DATE)
+                   THEN 'y' || EXTRACT(YEAR FROM i.invoice_date)::int
+                 ELSE 'm' || EXTRACT(MONTH FROM i.invoice_date)::int
+               END,
+               ROUND(SUM(i.balance)::numeric, 2)
+        FROM invoices i
+        WHERE (i.status IN ('unpaid','partial') OR i.balance < 0)
+        GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+        HAVING SUM(i.balance) <> 0`);
+      await client.query('COMMIT');
+      lastSnapAt = Date.now();
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+      snapRunning = null;
+    }
+  })();
+  return snapRunning;
+}
+// Background: keeps a snapshot for every day even if nobody opens the page.
+if (process.env.NODE_ENV !== 'test') {
+  setTimeout(() => refreshTodaySnapshot(true).catch(e => console.error('[Aging/snapshot]', e.message)), 60 * 1000).unref?.();
+  setInterval(() => refreshTodaySnapshot(true).catch(e => console.error('[Aging/snapshot]', e.message)), 60 * 60 * 1000).unref?.();
+}
+
+/* GET /api/aging/by-period/snapshots — same filters as /by-period (+ bad_debt=only|exclude,
+   match=matched|unmatched). Returns, per snapshot day of the current year, the debt per period
+   and the number of customers carrying it, for the filtered slice. */
+router.get('/by-period/snapshots', verifyToken, applyRegionFilter, requirePagePermission('aging_by_period', 1), async (req, res) => {
+  try {
+    await refreshTodaySnapshot().catch(e => console.error('[Aging/snapshot]', e.message));
+    await ensureSnapTable();
+    const { conditions, params } = buildAgingFilters(req);
+    const conds = conditions.slice(1);   // the open/credit rule was applied when the snapshot was taken
+    conds.push(`i.snap_year = EXTRACT(YEAR FROM CURRENT_DATE)::int`);
+    const { bad_debt, match } = req.query;
+    if (bad_debt === 'only' || bad_debt === 'exclude') {
+      await ensureBadDebtTable().catch(() => {});
+      conds.push(`i.customer_id ${bad_debt === 'only' ? '' : 'NOT '}IN (SELECT customer_id FROM bad_debt_customers)`);
+    }
+    if (match === 'matched' || match === 'unmatched') {
+      conds.push(`${match === 'matched' ? '' : 'NOT '}EXISTS (SELECT 1 FROM customer_reconciliations cr WHERE cr.customer_id = i.customer_id)`);
+    }
+    const { rows } = await pool.query(`
+      WITH c AS (
+        SELECT i.snap_date, i.period, i.customer_id, SUM(i.amount) AS amt
+        FROM aging_period_snapshots i
+        WHERE ${conds.join(' AND ')}
+        GROUP BY 1, 2, 3
+      )
+      SELECT snap_date::text AS d, period,
+             ROUND(SUM(amt)::numeric, 2) AS amount,
+             COUNT(*) FILTER (WHERE amt <> 0)::int AS customers
+      FROM c GROUP BY 1, 2 ORDER BY 1`, params);
+    const byDate = new Map();
+    for (const r of rows) {
+      const d = byDate.get(r.d) || { date: r.d, by_period: {}, counts: {} };
+      d.by_period[r.period] = Number(r.amount);
+      d.counts[r.period] = r.customers;
+      byDate.set(r.d, d);
+    }
+    const { rows: [{ dates }] } = await pool.query(
+      `SELECT COALESCE(array_agg(DISTINCT snap_date::text ORDER BY snap_date::text), '{}') AS dates
+       FROM aging_period_snapshots WHERE snap_year = EXTRACT(YEAR FROM CURRENT_DATE)::int`);
+    // A day with a snapshot but nothing in this slice still appears (all zero).
+    const series = dates.map(d => byDate.get(d) || { date: d, by_period: {}, counts: {} });
+    res.json({ dates, series });
+  } catch (err) {
+    console.error('[Aging/by-period/snapshots]', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/by-period', verifyToken, applyRegionFilter, requirePagePermission('aging_by_period', 1), async (req, res) => {
   try {
     const { conditions, params } = buildAgingFilters(req);

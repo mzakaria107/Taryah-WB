@@ -48,6 +48,19 @@ const BAD_DEBT_FILTERS = [
   ['exclude', 'استبعاد المعدومة'],
 ];
 
+/* Change in debt vs a snapshot: more debt = red ▲, less debt = green ▼. */
+function SnapDelta({ diff, pct, strong = false }) {
+  const d = Math.round(Number(diff || 0));
+  const cls = d > 0 ? 'up' : d < 0 ? 'down' : 'flat';
+  const arrow = d > 0 ? '▲' : d < 0 ? '▼' : '●';
+  return (
+    <span className={`abp-snap-delta abp-snap-delta--${cls}${strong ? ' is-strong' : ''}`}>
+      {arrow} {d === 0 ? 'بدون تغير' : `${d > 0 ? 'زيادة' : 'نقص'} ${Math.abs(d).toLocaleString('en-SA')}`}
+      {d !== 0 && pct != null && ` (${pct > 0 ? '+' : ''}${pct.toFixed(1)}%)`}
+    </span>
+  );
+}
+
 export default function AgingByPeriodPage() {
   const { user }  = useAuth();
   const { perms } = usePermissions();
@@ -285,6 +298,51 @@ export default function AgingByPeriodPage() {
     cards.forEach(c => { c.pct = all ? (c.amount / all) * 100 : 0; });
     return cards;
   }, [filteredCustomers, filteredPeriods, badDebtFilter, matchFilter]);
+
+  /* ── Daily snapshots of the month cards: compare today against a saved day ── */
+  const snapParams = useMemo(() => ({
+    ...params,
+    ...(badDebtFilter ? { bad_debt: badDebtFilter } : {}),
+    ...(matchFilter ? { match: matchFilter } : {}),
+  }), [params, badDebtFilter, matchFilter]);
+  const { data: snapData } = useQuery({
+    queryKey: ['aging-by-period-snapshots', snapParams],
+    queryFn: () => api.get('/aging/by-period/snapshots', { params: snapParams }).then(r => r.data),
+    staleTime: 5 * 60 * 1000,
+  });
+  const [snapBase, setSnapBase] = useState(() => { try { return localStorage.getItem('abp-snap-base') || ''; } catch { return ''; } });
+  const [showSnapDays, setShowSnapDays] = useState(false);
+  const pickSnapBase = d => { setSnapBase(d); try { localStorage.setItem('abp-snap-base', d); } catch { /* ignore */ } };
+  const snapDates = snapData?.dates || [];
+  const baseDate = snapDates.includes(snapBase) ? snapBase : (snapDates[0] || '');
+  const todayIso = new Date().toLocaleDateString('en-CA');
+  const snapCmp = useMemo(() => {
+    if (!baseDate || !snapData) return null;
+    const bySnap = new Map(snapData.series.map(x => [x.date, x]));
+    const base = bySnap.get(baseDate);
+    const keys = monthCards.map(m => m.key);
+    const sumOf = row => keys.reduce((t, k) => t + Number(row?.by_period?.[k] || 0), 0);
+    const cards = {};
+    monthCards.forEach(m => {
+      const b = Number(base?.by_period?.[m.key] || 0);
+      cards[m.key] = { base: b, diff: m.amount - b, pct: b ? ((m.amount - b) / Math.abs(b)) * 100 : null };
+    });
+    const liveTotal = monthCards.reduce((t, m) => t + m.amount, 0);
+    const baseTotal = sumOf(base);
+    // Daily rows: each saved day; today uses the live figure (the stored one may lag a few minutes).
+    const days = [...snapDates];
+    if (!days.includes(todayIso)) days.push(todayIso);
+    let prev = null;
+    const rows = days.map(d => {
+      const total = d === todayIso ? liveTotal : sumOf(bySnap.get(d));
+      const r = { date: d, total, vsBase: total - baseTotal, vsBasePct: baseTotal ? ((total - baseTotal) / Math.abs(baseTotal)) * 100 : null,
+                  vsPrev: prev == null ? null : total - prev, vsPrevPct: prev ? ((total - prev) / Math.abs(prev)) * 100 : null };
+      prev = total;
+      return r;
+    }).filter(r => r.date >= baseDate).reverse();
+    return { cards, liveTotal, baseTotal, diff: liveTotal - baseTotal,
+             pct: baseTotal ? ((liveTotal - baseTotal) / Math.abs(baseTotal)) * 100 : null, rows };
+  }, [baseDate, snapData, snapDates, monthCards, todayIso]);
 
   const onSort = col => {
     if (sortBy === col) setSortDir(d => (d === 'desc' ? 'asc' : 'desc'));
@@ -619,16 +677,48 @@ export default function AgingByPeriodPage() {
 
           {monthCards.length > 0 && (
             <div className="abp-month-kpis">
-              <div className="abp-month-kpis-title">دين {curYear} شهر بشهر</div>
+              <div className="abp-month-kpis-head">
+                <div className="abp-month-kpis-title">دين {curYear} شهر بشهر</div>
+                {snapCmp && (
+                  <div className="abp-snap-bar">
+                    <span>مقارنة بلقطة يوم</span>
+                    <select className="age-no-print" value={baseDate} onChange={e => pickSnapBase(e.target.value)}>
+                      {snapDates.map(d => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                    <span className="abp-print-only">{baseDate}</span>
+                    <span>: {fmt(snapCmp.baseTotal) === '—' ? '0' : fmt(snapCmp.baseTotal)} ← الآن {fmt(snapCmp.liveTotal) === '—' ? '0' : fmt(snapCmp.liveTotal)}</span>
+                    <SnapDelta diff={snapCmp.diff} pct={snapCmp.pct} strong />
+                    <button type="button" className="abp-snap-days-btn age-no-print" onClick={() => setShowSnapDays(v => !v)}>
+                      {showSnapDays ? 'إخفاء التغير اليومي' : 'التغير اليومي'}
+                    </button>
+                  </div>
+                )}
+              </div>
               <div className="abp-month-kpis-grid">
                 {monthCards.map(m => (
                   <div key={m.key} className={`abp-month-kpi${m.amount ? '' : ' is-empty'}`}>
                     <span className="abp-month-kpi-label">{m.label}</span>
                     <span className="abp-month-kpi-value">{fmt(m.amount)}</span>
                     <span className="abp-month-kpi-sub">{m.count} عميل · {m.pct.toFixed(1)}%</span>
+                    {snapCmp?.cards[m.key] && <SnapDelta diff={snapCmp.cards[m.key].diff} pct={snapCmp.cards[m.key].pct} />}
                   </div>
                 ))}
               </div>
+              {snapCmp && showSnapDays && (
+                <table className="abp-snap-table">
+                  <thead><tr><th>اليوم</th><th>إجمالي دين {curYear}</th><th>التغير عن لقطة {baseDate}</th><th>التغير عن اليوم السابق</th></tr></thead>
+                  <tbody>
+                    {snapCmp.rows.map(r => (
+                      <tr key={r.date}>
+                        <td>{r.date}{r.date === todayIso ? ' (الآن)' : ''}</td>
+                        <td className="num">{Math.round(r.total).toLocaleString('en-SA')}</td>
+                        <td><SnapDelta diff={r.vsBase} pct={r.vsBasePct} /></td>
+                        <td>{r.vsPrev == null ? '—' : <SnapDelta diff={r.vsPrev} pct={r.vsPrevPct} />}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           )}
 

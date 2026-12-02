@@ -4039,3 +4039,13 @@ reading and/or date of the LAST service of a maintenance type — prompted by a 
 - Verified end-to-end (real fleet router + Postgres, browser via Playwright): fleet_supervisor fixed
   12,126 → 112,126 and the badge went from "متأخرة 99,321 كم" to "679 كم متبقي"; top_management saw
   no edit buttons; >current odometer, future date and level-1 users are rejected.
+
+## Aging by period — age-bucket cards (2 Dec 2026)
+
+Under «دين 2026 شهر بشهر», «أعمار المديونية» cards: 0 / 1-7 / 8-15 / 16-30 / 31-60 / 61-90 / 91-120 / >120
+days since invoice date (no date → >120), same scale as the rep-debt page. `/aging/by-period` returns
+`age_by_period[period][bucket]` per customer (same rows/filters as the period columns), so the
+client-side year filter narrows the cards by summing only `filteredPeriods`; bad-debt / match filters
+apply like the month cards. Count = customers with a non-zero amount in the bucket; % of the cards'
+sum. Verified locally: buckets foot to each customer's total (incl. negative and undated rows).
+

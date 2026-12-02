@@ -264,6 +264,28 @@ export default function AgingByPeriodPage() {
     return cards;
   }, [filteredCustomers, filteredPeriods, badDebtFilter, matchFilter]);
 
+  /* Same customers as the month cards, split by invoice age (backend `age_by_period`). */
+  const ageCards = useMemo(() => {
+    const BUCKETS = [
+      ['b0', '0 يوم'], ['b7', '1-7 يوم'], ['b15', '8-15 يوم'], ['b30', '16-30 يوم'],
+      ['b60', '31-60 يوم'], ['b90', '61-90 يوم'], ['b120', '91-120 يوم'], ['bmax', 'أكثر من 120'],
+    ];
+    let list = filteredCustomers;
+    if (badDebtFilter === 'only')    list = list.filter(c => c.bad_debt);
+    if (badDebtFilter === 'exclude') list = list.filter(c => !c.bad_debt);
+    if (matchFilter === 'matched')   list = list.filter(c => (c.reconciliation_count || 0) > 0);
+    if (matchFilter === 'unmatched') list = list.filter(c => !(c.reconciliation_count > 0));
+    if (!list.some(c => c.age_by_period)) return [];   // older backend
+    const periodKeys = filteredPeriods.map(p => p.key);  // follows the year filter
+    const cards = BUCKETS.map(([key, label]) => {
+      const vals = list.map(c => periodKeys.reduce((t, pk) => t + Number(c.age_by_period?.[pk]?.[key] || 0), 0));
+      return { key, label, amount: vals.reduce((a, b) => a + b, 0), count: vals.filter(v => v !== 0).length };
+    });
+    const all = cards.reduce((a, c) => a + c.amount, 0);
+    cards.forEach(c => { c.pct = all ? (c.amount / all) * 100 : 0; });
+    return cards;
+  }, [filteredCustomers, filteredPeriods, badDebtFilter, matchFilter]);
+
   const onSort = col => {
     if (sortBy === col) setSortDir(d => (d === 'desc' ? 'asc' : 'desc'));
     else { setSortBy(col); setSortDir('desc'); }
@@ -601,6 +623,21 @@ export default function AgingByPeriodPage() {
               <div className="abp-month-kpis-grid">
                 {monthCards.map(m => (
                   <div key={m.key} className={`abp-month-kpi${m.amount ? '' : ' is-empty'}`}>
+                    <span className="abp-month-kpi-label">{m.label}</span>
+                    <span className="abp-month-kpi-value">{fmt(m.amount)}</span>
+                    <span className="abp-month-kpi-sub">{m.count} عميل · {m.pct.toFixed(1)}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {ageCards.length > 0 && (
+            <div className="abp-month-kpis">
+              <div className="abp-month-kpis-title">أعمار المديونية</div>
+              <div className="abp-month-kpis-grid">
+                {ageCards.map(m => (
+                  <div key={m.key} className={`abp-month-kpi abp-age-kpi--${m.key}${m.amount ? '' : ' is-empty'}`}>
                     <span className="abp-month-kpi-label">{m.label}</span>
                     <span className="abp-month-kpi-value">{fmt(m.amount)}</span>
                     <span className="abp-month-kpi-sub">{m.count} عميل · {m.pct.toFixed(1)}%</span>

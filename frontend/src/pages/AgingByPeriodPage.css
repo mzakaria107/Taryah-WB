@@ -281,3 +281,13 @@
 .abp-month-kpi-value { font-size: 1.05rem; font-weight: 800; font-family: var(--font-en); color: var(--color-text, #1e293b); direction: ltr; text-align: right; }
 .abp-month-kpi-sub { font-size: 0.68rem; color: #94a3b8; }
 @media print { .abp-month-kpi { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* Age-bucket cards (same scale as the rep-debt page) */
+.abp-age-kpi--b0   { border-top-color: #0ea5e9; }
+.abp-age-kpi--b7   { border-top-color: #22c55e; }
+.abp-age-kpi--b15  { border-top-color: #4ade80; }
+.abp-age-kpi--b30  { border-top-color: #84cc16; }
+.abp-age-kpi--b60  { border-top-color: #f59e0b; }
+.abp-age-kpi--b90  { border-top-color: #f97316; }
+.abp-age-kpi--b120 { border-top-color: #ef4444; }
+.abp-age-kpi--bmax { border-top-color: #7f1d1d; }

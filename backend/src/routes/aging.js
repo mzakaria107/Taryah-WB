@@ -326,7 +326,7 @@ router.get('/by-period', verifyToken, applyRegionFilter, requirePagePermission('
     const { conditions, params } = buildAgingFilters(req);
     const where = conditions.join(' AND ');
 
-    const [{ rows: [now] }, { rows }, { rows: regions }, { rows: custInfo }, { rows: badDebt }, { rows: debtNotes }, { rows: reconRows }] = await Promise.all([
+    const [{ rows: [now] }, { rows }, { rows: regions }, { rows: custInfo }, { rows: badDebt }, { rows: debtNotes }, { rows: reconRows }, { rows: ageRows }] = await Promise.all([
       pool.query(`SELECT EXTRACT(YEAR FROM CURRENT_DATE)::int AS y, EXTRACT(MONTH FROM CURRENT_DATE)::int AS m`),
       pool.query(`
         SELECT
@@ -377,7 +377,41 @@ router.get('/by-period', verifyToken, applyRegionFilter, requirePagePermission('
       pool.query(`SELECT customer_id, COUNT(*)::int AS cnt, MAX(uploaded_at) AS last_at
                   FROM customer_reconciliations GROUP BY customer_id`)
         .catch(err => { console.error('[Aging/by-period] customer_reconciliations:', err.message); return { rows: [] }; }),
+      // Debt per age bucket (same rows as the period columns, so the buckets foot to the total).
+      // Age = days since invoice date; no date → oldest bucket (same 121 convention as above).
+      pool.query(`
+        SELECT i.customer_id,
+          CASE
+            WHEN i.invoice_date IS NULL THEN 'unknown'
+            WHEN EXTRACT(YEAR FROM i.invoice_date) <> EXTRACT(YEAR FROM CURRENT_DATE)
+              THEN 'y' || EXTRACT(YEAR FROM i.invoice_date)::int
+            ELSE 'm' || EXTRACT(MONTH FROM i.invoice_date)::int
+          END AS period,
+          CASE
+            WHEN i.invoice_date IS NULL                     THEN 'bmax'
+            WHEN CURRENT_DATE - i.invoice_date <= 0         THEN 'b0'
+            WHEN CURRENT_DATE - i.invoice_date <= 7         THEN 'b7'
+            WHEN CURRENT_DATE - i.invoice_date <= 15        THEN 'b15'
+            WHEN CURRENT_DATE - i.invoice_date <= 30        THEN 'b30'
+            WHEN CURRENT_DATE - i.invoice_date <= 60        THEN 'b60'
+            WHEN CURRENT_DATE - i.invoice_date <= 90        THEN 'b90'
+            WHEN CURRENT_DATE - i.invoice_date <= 120       THEN 'b120'
+            ELSE 'bmax'
+          END AS bucket,
+          ROUND(SUM(i.balance)::numeric, 2) AS amount
+        FROM invoices i
+        WHERE ${where}
+        GROUP BY i.customer_id, period, bucket
+      `, params),
     ]);
+    // age_by_period[period][bucket] — split by the same period keys so the page's client-side
+    // year filter can narrow the age cards exactly like it narrows the period columns.
+    const ageById = new Map();
+    for (const r of ageRows) {
+      const m = ageById.get(r.customer_id) || {};
+      (m[r.period] = m[r.period] || {})[r.bucket] = Number(r.amount);
+      ageById.set(r.customer_id, m);
+    }
     // Last collection per customer (payments.customer_code = invoices.customer_id): the latest
     // tran_date with a positive payment, and the sum of every positive payment on that date.
     const ids = [...new Set(rows.map(r => r.customer_id))];
@@ -441,6 +475,7 @@ router.get('/by-period', verifyToken, applyRegionFilter, requirePagePermission('
           region_name:     info.region_name ?? null,
           oldest_age_days: info.oldest_age_days ?? null,
           newest_age_days: info.newest_age_days ?? null,
+          age_by_period: ageById.get(c.customer_id) || {},
           bad_debt:           badDebtById.has(c.customer_id),
           bad_debt_marked_at: badDebtById.get(c.customer_id)?.marked_at ?? null,
           bad_debt_marked_by: badDebtById.get(c.customer_id)?.marked_by_name ?? null,

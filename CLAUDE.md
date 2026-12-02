@@ -4156,3 +4156,11 @@ to fit the screen width so every column shows; «حجم طبيعي» = 1:1 with 
 leaving browser full-screen closes it; body scroll locked while open. Checked headless at 400px:
 matrix scrollWidth 792 vs 362 with the first column fixed; full-screen fits a 1001px table into
 391px (zoom 0.40); natural size and close work.
+**iPhone blank frozen column (fix, same day)**: on iOS Safari the sticky first column went blank while
+scrolling up/down. Changed: dropped `-webkit-overflow-scrolling: touch` (wrap and full-screen overlay),
+sticky cells get an OPAQUE explicit `background-color` per row type (region / rep / customer / return item /
+footer / matrix category — no `inherit`), `position: -webkit-sticky`, and `transform: translateZ(0)` +
+`backface-visibility: hidden` to give them their own compositing layer. Also the header's far-left cell
+gets 44px left padding so the ⛶ button never covers a title. No WebKit in the sandbox — verified in
+Chromium only; if it ever recurs on iPhone, the next step is replacing sticky with a JS-synced
+duplicate first column.

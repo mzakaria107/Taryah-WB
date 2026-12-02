@@ -1326,13 +1326,28 @@
 /* ── Main sales table: horizontal scroll with the first column frozen ──
    RTL → the first column sits on the right, so it sticks to right: 0. Each frozen cell takes its
    row's background (inherit) so the scrolled cells pass underneath it. */
-.srp-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.srp-table-wrap { overflow-x: auto; }
+/* iOS Safari: a sticky cell with an inherited / transparent background, inside a
+   -webkit-overflow-scrolling:touch box, is not repainted while scrolling vertically — the column
+   went blank on iPhone. Fix: no legacy touch scrolling, an OPAQUE explicit background per row type,
+   and the sticky cell promoted to its own compositing layer (translateZ). */
 .srp-table--frozen th:first-child,
 .srp-table--frozen td:first-child {
-  position: sticky; right: 0; z-index: 2;
-  background: inherit;
+  position: -webkit-sticky; position: sticky; right: 0; z-index: 2;
+  background-color: #fff;
+  -webkit-transform: translateZ(0); transform: translateZ(0);
+  -webkit-backface-visibility: hidden; backface-visibility: hidden;
   box-shadow: -6px 0 6px -6px rgba(15, 23, 42, .25);
 }
+.srp-table--frozen tr.srp-region-row > td:first-child { background-color: #f0f7ff; }
+.srp-table--frozen tr.srp-region-row:hover > td:first-child { background-color: #dbeafe; }
+.srp-table--frozen tr.srp-rep-row > td:first-child { background-color: #fafafa; }
+.srp-table--frozen tr.srp-rep-row:hover > td:first-child { background-color: #f0fdf4; }
+.srp-table--frozen tr.srp-cust-row > td:first-child { background-color: #fcfcfd; }
+.srp-table--frozen tr.srp-cust-row:hover > td:first-child { background-color: #eef2ff; }
+.srp-table--frozen tr.srp-item-row.srp-return > td:first-child { background-color: #fff5f5; }
+.srp-table--frozen tr.srp-tfoot-row > td:first-child { background-color: #f8fafc; }
+.srp-table--frozen tr.srp-im-cat-row > td:first-child { background-color: color-mix(in srgb, var(--cat-color, #64748b) 10%, #fff); }
 .srp-table--frozen thead th:first-child { z-index: 3; background: #f8fafc; }
 .srp-region-type { border-bottom: 1px solid #bfdbfe; }
 @media (max-width: 760px) {
@@ -1357,7 +1372,6 @@
 .srp-fs-on {
   position: fixed !important; inset: 0; z-index: 10000; margin: 0 !important; border-radius: 0 !important;
   background: var(--color-surface, #fff); overflow: auto !important; padding: 0 4px 12px;
-  -webkit-overflow-scrolling: touch;
 }
 .srp-fs-on:fullscreen { width: 100vw; height: 100vh; }
 .srp-fs-bar {
@@ -1373,3 +1387,6 @@
 .srp-fs-bar .srp-fs-close { background: #0f766e; border-color: #0f766e; color: #fff; }
 body.srp-fs-lock { overflow: hidden; }
 @media print { .srp-fs-btn { display: none; } }
+
+/* Leave room in the header's far-left cell for the ⛶ button so it never covers a column title. */
+.srp-fs-outer table thead tr > th:last-child { padding-left: 44px; }

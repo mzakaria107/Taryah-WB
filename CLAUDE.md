@@ -4127,3 +4127,6 @@ low day red, last day labelled; native <title> tooltip per day; opens scrolled t
 The highest-ASP card has a glowing green number (`.srp-asp-val--top`, text-shadow pulse, off for
 reduced-motion and print) + «الأعلى» badge. Follows every filter (it reads the filtered `regions`).
 Checked headless with mocked dated data.
+**Daily tab (same day)**: the daily feed has no dates (one day), so the same section switches to
+«متوسط السعر اليوم» — a ranked bar list per branch / rep (bars from zero, top row green with the
+glowing number). Same toggle and filters.

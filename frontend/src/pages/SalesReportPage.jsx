@@ -326,11 +326,14 @@ function AspTrendSection({ regions }) {
   }, [regions, level]);
   const ranked = useMemo(() => [...rows].filter(r => r.asp != null).sort((a, b) => b.asp - a.asp), [rows]);
   const topAsp = ranked[0]?.asp;
-  if (!rows.some(r => r.points.length)) return null;   // daily feed: no dates → no trend
+  // Daily feed: one day, no dates → no line to draw; show today's ASP ranking as bars instead.
+  const dated = rows.some(r => r.points.length);
+  if (!ranked.length) return null;
+  const maxAsp = topAsp || 1;
   return (
     <div className="srp-perf-wrap">
       <div className="srp-perf-hdr" onClick={() => setOpen(v => !v)}>
-        <span className="srp-perf-hdr-title">📈 ترند متوسط السعر — {level === 'region' ? 'الفروع' : 'المناديب'}</span>
+        <span className="srp-perf-hdr-title">📈 {dated ? 'ترند متوسط السعر' : 'متوسط السعر اليوم'} — {level === 'region' ? 'الفروع' : 'المناديب'}</span>
         <span className="srp-perf-hdr-toggle">{open ? <ChevronDown size={16}/> : <ChevronLeft size={16}/>}</span>
       </div>
       {open && (
@@ -339,7 +342,25 @@ function AspTrendSection({ regions }) {
             <button type="button" className={level === 'region' ? 'is-on' : ''} onClick={() => setLevel('region')}>الفروع</button>
             <button type="button" className={level === 'rep' ? 'is-on' : ''} onClick={() => setLevel('rep')}>المناديب</button>
           </div>
-          <div className="srp-asp-grid">
+          {!dated && (
+            <div className="srp-asp-bars">
+              {ranked.map((r, i) => (
+                <div key={r.key} className={`srp-asp-bar-row${r.asp === topAsp ? ' is-top' : ''}`}>
+                  <div className="srp-asp-bar-name">
+                    <span className="srp-asp-rank">{i + 1}</span>{r.name}
+                    <span className="srp-asp-sub"> · {r.sub} · {Math.round(r.qty).toLocaleString('en-US')} قطعة</span>
+                  </div>
+                  <div className="srp-asp-bar-track">
+                    <div className="srp-asp-bar-fill" style={{ width: `${Math.max(2, (r.asp / maxAsp) * 100)}%` }} />
+                  </div>
+                  <div className={`srp-asp-val${r.asp === topAsp ? ' srp-asp-val--top' : ''}`}>
+                    {r.asp.toFixed(2)}<small> ر.س</small>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {dated && <div className="srp-asp-grid">
             {ranked.map((r, i) => (
               <div key={r.key} className={`srp-asp-card${r.asp === topAsp ? ' is-top' : ''}`}>
                 <div className="srp-asp-card-head">
@@ -355,7 +376,7 @@ function AspTrendSection({ regions }) {
                 <AspSpark points={r.points} />
               </div>
             ))}
-          </div>
+          </div>}
         </div>
       )}
     </div>

@@ -4078,3 +4078,7 @@ footer / KPI card «عدد الفواتير» / Excel column. A transaction coun
 qty or value > 0, so return-only credit memos are not invoices. No Transaction ID in the feed → «—».
 The sandbox can't reach NetSuite (proxy 403); tested on a synthetic HTML table (INV1 two lines + INV2
 + credit memo → 2 invoices for the rep, item X 2, Y 1).
+**«عدد العملاء / الزيارات»** (same day): `cust` = the report's **Customer/Project: External Id** (falls back
+to External Id / رقم العميل / كود العميل); unique customers per region / rep / item (`custs` Set) /
+footer / KPI card / Excel, same rule — a customer with return lines only isn't counted. `kpi.hasCust`;
+no column → «—».

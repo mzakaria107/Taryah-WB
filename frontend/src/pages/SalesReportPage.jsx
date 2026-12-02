@@ -76,17 +76,19 @@ function KpiCard({ icon, label, value, sub, color = '#1d4ed8', loading }) {
    Each NetSuite line carries its Transaction ID (`txn`); an invoice is counted once however many
    lines/items it has. Return-only transactions (credit memos: no line with qty or value > 0) are
    not invoices and are left out. Null when the feed has no Transaction ID column. */
-function invoiceIds(items) {
+function uniqueIds(items, field, setField) {
   const ids = new Set();
   let any = false;
   for (const it of items) {
-    if (it.txn) any = true;
-    else if (it.txns) { any = true; it.txns.forEach(t => ids.add(t)); continue; }
-    if (it.txn && (it.qty > 0 || it.total > 0)) ids.add(it.txn);
+    if (it[field]) any = true;
+    else if (it[setField]) { any = true; it[setField].forEach(t => ids.add(t)); continue; }
+    if (it[field] && (it.qty > 0 || it.total > 0)) ids.add(it[field]);
   }
   return any ? ids : null;
 }
-const invCount = items => { const s = invoiceIds(items); return s ? s.size : null; };
+const invCount  = items => { const s = uniqueIds(items, 'txn', 'txns'); return s ? s.size : null; };
+// Unique customers (Customer/Project: External Id) — same rule: a customer with returns only isn't a visit.
+const custCount = items => { const s = uniqueIds(items, 'cust', 'custs'); return s ? s.size : null; };
 const fmtInv = n => (n == null ? '—' : Number(n).toLocaleString('en-US'));
 
 /* ── Item row ────────────────────────────────────────────────── */
@@ -110,6 +112,7 @@ function ItemRow({ item }) {
       <td className="srp-td srp-td-num"><NetVal n={item.qty} isQty /></td>
       <td className="srp-td srp-td-num srp-td-total"><NetVal n={item.total} /></td>
       <td className="srp-td srp-td-num srp-td-inv">{fmtInv(item.txns ? item.txns.size : null)}</td>
+      <td className="srp-td srp-td-num srp-td-inv">{fmtInv(item.custs ? item.custs.size : null)}</td>
       <td className="srp-td srp-td-num srp-td-avg">{avg != null ? fmtC(avg) : '—'}</td>
     </tr>
   );
@@ -125,9 +128,15 @@ function mergeItems(items) {
     const key = `${it.itemName}|${it.itemType || ''}`;
     const m = map.get(key);
     const sale = it.txn && (it.qty > 0 || it.total > 0);
-    if (m) { m.qty += it.qty; m.total += it.total; if (sale) m.txns?.add(it.txn); }
+    const pos = it.qty > 0 || it.total > 0;
+    if (m) {
+      m.qty += it.qty; m.total += it.total;
+      if (sale) (m.txns = m.txns || new Set()).add(it.txn);
+      if (it.cust && pos) (m.custs = m.custs || new Set()).add(it.cust);
+    }
     else map.set(key, { itemName: it.itemName, itemType: it.itemType, qty: it.qty, total: it.total, avgPrice: null,
-                        txns: it.txn ? new Set(sale ? [it.txn] : []) : null });
+                        txns: it.txn ? new Set(sale ? [it.txn] : []) : null,
+                        custs: it.cust ? new Set(pos ? [it.cust] : []) : null });
   }
   return [...map.values()].sort((a, b) => b.qty - a.qty);
 }
@@ -148,6 +157,7 @@ function RepBlock({ rep, defaultOpen = false }) {
         <td className="srp-td srp-td-num srp-rep-num"><NetVal n={rep.qty} isQty /></td>
         <td className="srp-td srp-td-num srp-rep-num srp-td-total"><NetVal n={rep.total} /></td>
         <td className="srp-td srp-td-num srp-td-inv srp-rep-num">{fmtInv(invCount(rep.items))}</td>
+        <td className="srp-td srp-td-num srp-td-inv srp-rep-num">{fmtInv(custCount(rep.items))}</td>
         <td className="srp-td srp-td-num srp-td-avg srp-rep-num">
           {rep.qty !== 0 ? fmtC(Math.abs(rep.avgPrice ?? 0)) : '—'}
         </td>
@@ -174,6 +184,7 @@ function RegionBlock({ region, rank }) {
         <td className="srp-td srp-td-num srp-region-num"><NetVal n={region.qty} isQty bold /></td>
         <td className="srp-td srp-td-num srp-region-num srp-td-total"><NetVal n={region.total} bold /></td>
         <td className="srp-td srp-td-num srp-td-inv srp-region-num"><strong>{fmtInv(invCount(region.reps.flatMap(r => r.items)))}</strong></td>
+        <td className="srp-td srp-td-num srp-td-inv srp-region-num"><strong>{fmtInv(custCount(region.reps.flatMap(r => r.items)))}</strong></td>
         <td className="srp-td srp-td-num srp-td-avg srp-region-num">
           {region.qty !== 0 ? <strong>{fmtC(Math.abs(region.avgPrice ?? 0))}</strong> : '—'}
         </td>
@@ -665,6 +676,7 @@ function SalesContent({ period }) {
               'الكمية':          item.qty,
               'الإجمالي (ر.س)': item.total,
               'عدد الفواتير':    item.txns ? item.txns.size : '',
+              'عدد العملاء / الزيارات': item.custs ? item.custs.size : '',
               'متوسط السعر':     avg != null ? +avg.toFixed(2) : '',
             });
           });
@@ -869,6 +881,7 @@ function SalesContent({ period }) {
       totalQty:     allItems.reduce((s,i) => s + i.qty,   0),
       totalReturns: Math.abs(negItems.reduce((s,i) => s + i.total, 0)),
       invoiceCount: invCount(allItems),
+      customerCount: custCount(allItems),
       regionsCount: regions.length,
       repsCount:    new Set(regions.flatMap(r => r.reps.map(p => p.repName))).size,
       topRegion:    regions[0]?.regionName || '—',
@@ -1203,6 +1216,10 @@ function SalesContent({ period }) {
           value={kpi.invoiceCount == null ? '—' : fmtInv(kpi.invoiceCount)}
           sub={kpi.invoiceCount == null ? 'التقرير بدون Transaction ID' : 'فواتير غير مكررة'}
           color="#4f46e5" loading={isLoading} />
+        <KpiCard icon={<Users size={20}/>} label="عدد العملاء / الزيارات"
+          value={kpi.customerCount == null ? '—' : fmtInv(kpi.customerCount)}
+          sub={kpi.customerCount == null ? 'التقرير بدون External Id' : 'عملاء غير مكررين'}
+          color="#0f766e" loading={isLoading} />
         <KpiCard icon={<RotateCcw size={20}/>} label="المرتجعات"
           value={`${fmtKpi(kpi.totalReturns)} ر.س`} color="#dc2626" loading={isLoading} />
         <KpiCard icon={<Award size={20}/>} label="متوسط المبيعات / مندوب"
@@ -1225,6 +1242,7 @@ function SalesContent({ period }) {
                 <th className="srp-th srp-th-num">الكمية</th>
                 <th className="srp-th srp-th-num srp-th-total">الإجمالي (ر.س)</th>
                 <th className="srp-th srp-th-num srp-th-inv">عدد الفواتير</th>
+                <th className="srp-th srp-th-num srp-th-inv">عدد العملاء / الزيارات</th>
                 <th className="srp-th srp-th-num srp-th-avg">متوسط السعر</th>
               </tr>
             </thead>
@@ -1240,6 +1258,7 @@ function SalesContent({ period }) {
                   <span className="srp-tfoot-unit"> ر.س</span>
                 </td>
                 <td className="srp-td srp-td-num srp-td-inv"><strong>{fmtInv(kpi.invoiceCount)}</strong></td>
+                <td className="srp-td srp-td-num srp-td-inv"><strong>{fmtInv(kpi.customerCount)}</strong></td>
                 <td className="srp-td srp-td-num srp-td-avg">
                   <strong>{kpi.totalQty ? fmtC(kpi.totalRevenue / Math.abs(kpi.totalQty)) : '—'}</strong>
                 </td>

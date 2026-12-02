@@ -139,7 +139,11 @@ function normalizeRow(raw) {
   const txn   = (findKey('Transaction ID', 'Transaction Number', 'Document Number', 'Internal ID',
                          'رقم المعاملة', 'رقم الفاتورة', 'رقم المستند') ?? '').toString().replace(/^=/, '').trim();
 
-  return { qty, total, location: loc, itemType: itype, itemName: iname, salesRep: rep, date, txn };
+  // Customer/Project: External Id — the customer code, used to count unique customers (visits).
+  const cust  = (findKey('Customer/Project: External Id', 'External Id', 'External ID',
+                         'رقم العميل', 'كود العميل') ?? '').toString().replace(/^=/, '').trim();
+
+  return { qty, total, location: loc, itemType: itype, itemName: iname, salesRep: rep, date, txn, cust };
 }
 
 /* ── Build hierarchical structure ──────────────────────────── */
@@ -169,6 +173,7 @@ function buildHierarchy(rawRows) {
       avgPrice: itemAvg,
       date:     r.date || null,
       txn:      r.txn || null,
+      cust:     r.cust || null,
     });
   }
 
@@ -228,6 +233,7 @@ function buildHierarchy(rawRows) {
     topRep:        regions[0]?.reps[0]?.repName || '—',
     dateRange,
     hasTxn:        rows.some(r => r.txn),
+    hasCust:       rows.some(r => r.cust),
   };
 
   return { kpi, regions };

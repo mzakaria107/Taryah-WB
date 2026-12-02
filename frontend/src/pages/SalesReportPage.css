@@ -1262,3 +1262,42 @@
 .srp-td-bad  { color: #b91c1c; font-size: 0.82rem; font-family: var(--font-en); }
 .srp-td-good { color: #15803d; font-size: 0.82rem; font-family: var(--font-en); }
 .srp-ret-warn { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 0.82rem; }
+
+/* ── ASP trend small multiples ── */
+.srp-asp-body { padding: 12px 16px 16px; }
+.srp-asp-toggle { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+.srp-asp-toggle button { border: 0; background: var(--color-surface, #fff); padding: 5px 16px; font: inherit; font-size: 0.8rem; cursor: pointer; color: #475569; }
+.srp-asp-toggle button.is-on { background: #0f766e; color: #fff; font-weight: 700; }
+.srp-asp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.srp-asp-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px 6px; background: var(--color-surface, #fff); min-width: 0; }
+.srp-asp-card.is-top { border-color: #22c55e; box-shadow: 0 0 0 1px #22c55e33, 0 0 14px #22c55e33; }
+.srp-asp-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
+.srp-asp-name { font-weight: 700; font-size: 0.85rem; color: var(--color-text, #1e293b); }
+.srp-asp-rank { display: inline-block; min-width: 18px; margin-left: 6px; font-size: 0.7rem; color: #64748b; background: #f1f5f9; border-radius: 6px; text-align: center; }
+.srp-asp-sub { font-size: 0.7rem; color: #94a3b8; margin-top: 2px; }
+.srp-asp-val { font-family: var(--font-en); font-weight: 800; font-size: 1.15rem; color: var(--color-text, #1e293b); text-align: left; white-space: nowrap; }
+.srp-asp-val small { font-size: 0.65rem; font-weight: 600; color: #94a3b8; }
+.srp-asp-val--top { color: #16a34a; text-shadow: 0 0 6px rgba(34,197,94,.75), 0 0 14px rgba(34,197,94,.45); animation: srp-asp-glow 1.8s ease-in-out infinite alternate; }
+@keyframes srp-asp-glow { from { text-shadow: 0 0 4px rgba(34,197,94,.5), 0 0 8px rgba(34,197,94,.3); } to { text-shadow: 0 0 8px rgba(34,197,94,.95), 0 0 18px rgba(34,197,94,.6); } }
+.srp-asp-badge { font-size: 0.62rem; font-weight: 700; color: #fff; background: #16a34a; border-radius: 999px; padding: 0 6px; text-align: center; margin-top: 2px; text-shadow: none; }
+.srp-asp-scroll { overflow-x: auto; }
+.srp-asp-svg { display: block; }
+.srp-asp-pt { fill: #0f766e; stroke: var(--color-surface, #fff); stroke-width: 1.5; }
+.srp-asp-pt--max { fill: #16a34a; filter: drop-shadow(0 0 3px #22c55e); }
+.srp-asp-pt--min { fill: #dc2626; }
+.srp-asp-lbl { font-size: 10px; font-weight: 700; fill: #334155; font-family: var(--font-en, sans-serif); }
+.srp-asp-lbl--max { fill: #16a34a; }
+.srp-asp-lbl--min { fill: #dc2626; }
+.srp-asp-day { font-size: 9px; fill: #94a3b8; font-family: var(--font-en, sans-serif); }
+.srp-asp-empty { font-size: 0.75rem; color: #94a3b8; padding: 20px 0; text-align: center; }
+@media print {
+  .srp-asp-card { break-inside: avoid; }
+  .srp-asp-val--top { animation: none; }
+  .srp-asp-card, .srp-asp-pt, .srp-asp-val--top { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .srp-asp-scroll { overflow: hidden; display: flex; justify-content: flex-end; }
+}
+@media (prefers-color-scheme: dark) {
+  .srp-asp-card { border-color: #334155; }
+  .srp-asp-rank, .srp-asp-toggle button:not(.is-on) { background: #1e293b; color: #cbd5e1; }
+}
+@media (prefers-reduced-motion: reduce) { .srp-asp-val--top { animation: none; } }

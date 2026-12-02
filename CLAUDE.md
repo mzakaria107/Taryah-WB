@@ -4117,3 +4117,13 @@ Unit-tested on synthetic tables; the real cr=580 layout (its Transaction ID colu
 not be inspected from the sandbox — if `matched_lines` stays 0 while bad returns exist, compare the
 two reports' Transaction ID formats first.
 «متوسط المبيعات / مندوب» card (sales report, 2 Dec 2026): net quantity ÷ reps as the big figure, value ÷ reps as the sub line.
+
+## Sales report monthly — «ترند متوسط السعر» small multiples (2 Dec 2026)
+`AspTrendSection` (SalesReportPage.jsx) renders above the performance section, only when the lines
+carry dates (the monthly feed; the daily feed has none, so it hides itself). Toggle الفروع / المناديب;
+one card per branch / rep, ranked by period ASP (Σvalue ÷ Σqty, net, weighted). Each card: period ASP,
+qty, and an SVG daily line (`aspSeries` — days with net qty ≤ 0 or ASP ≤ 0 skipped; peak day green,
+low day red, last day labelled; native <title> tooltip per day; opens scrolled to the newest day).
+The highest-ASP card has a glowing green number (`.srp-asp-val--top`, text-shadow pulse, off for
+reduced-motion and print) + «الأعلى» badge. Follows every filter (it reads the filtered `regions`).
+Checked headless with mocked dated data.

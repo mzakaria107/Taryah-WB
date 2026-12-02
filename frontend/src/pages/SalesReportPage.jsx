@@ -255,6 +255,113 @@ function RegionBlock({ region, rank, showRet = false }) {
   );
 }
 
+/* ── ASP trend — small multiples per branch / per rep (monthly feed, dated lines) ──
+   ASP per day = Σvalue ÷ Σqty (net, weighted); days with net qty ≤ 0 or ASP ≤ 0 are skipped.
+   The entity with the highest period ASP gets a glowing green number; each chart labels its
+   own peak (green) and low (red) day and the latest day. */
+const parseDMY = d => {
+  const p = String(d || '').split('/');
+  if (p.length !== 3) return null;
+  return `${p[2]}-${p[1].padStart(2, '0')}-${p[0].padStart(2, '0')}`;
+};
+function aspSeries(items) {
+  const byDay = new Map();
+  let q = 0, v = 0;
+  for (const it of items) {
+    q += it.qty; v += it.total;
+    const d = parseDMY(it.date);
+    if (!d) continue;
+    const e = byDay.get(d) || { q: 0, v: 0 };
+    e.q += it.qty; e.v += it.total; byDay.set(d, e);
+  }
+  const points = [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    .filter(([, e]) => e.q > 0 && e.v > 0).map(([d, e]) => ({ d, asp: e.v / e.q, q: e.q }));
+  return { asp: q > 0 && v > 0 ? v / q : null, qty: q, points };
+}
+function AspSpark({ points }) {
+  const W = Math.max(240, points.length * 34), H = 96, PX = 14, PT = 18, PB = 20;
+  if (!points.length) return <div className="srp-asp-empty">لا توجد أيام كافية</div>;
+  const vals = points.map(p => p.asp);
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const x = i => (points.length === 1 ? W / 2 : PX + (i * (W - 2 * PX)) / (points.length - 1));
+  const y = v => PT + (1 - (v - lo) / span) * (H - PT - PB);
+  const iMax = vals.indexOf(hi), iMin = vals.indexOf(lo), iLast = points.length - 1;
+  const lbl = new Set([iMax, iMin, iLast]);
+  const ref = el => { if (el) el.scrollLeft = el.scrollWidth; };   // RTL-agnostic: open on newest
+  return (
+    <div className="srp-asp-scroll" ref={ref} dir="ltr">
+      <svg width={W} height={H} className="srp-asp-svg" role="img" aria-label="ترند متوسط السعر اليومي">
+        <polyline fill="none" stroke="#0f766e" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"
+          points={points.map((p, i) => `${x(i)},${y(p.asp)}`).join(' ')} />
+        {points.map((p, i) => (
+          <g key={p.d}>
+            <circle cx={x(i)} cy={y(p.asp)} r={i === iMax || i === iMin ? 4.5 : 3}
+              className={i === iMax ? 'srp-asp-pt srp-asp-pt--max' : i === iMin ? 'srp-asp-pt srp-asp-pt--min' : 'srp-asp-pt'} />
+            <circle cx={x(i)} cy={y(p.asp)} r={12} fill="transparent">
+              <title>{`${p.d.slice(8)}/${p.d.slice(5, 7)} — ${p.asp.toFixed(2)} ر.س · ${Math.round(p.q).toLocaleString('en-US')} قطعة`}</title>
+            </circle>
+            {lbl.has(i) && (
+              <text x={x(i)} y={y(p.asp) - 7} textAnchor="middle"
+                className={i === iMax ? 'srp-asp-lbl srp-asp-lbl--max' : i === iMin ? 'srp-asp-lbl srp-asp-lbl--min' : 'srp-asp-lbl'}>
+                {p.asp.toFixed(2)}
+              </text>
+            )}
+            <text x={x(i)} y={H - 5} textAnchor="middle" className="srp-asp-day">{p.d.slice(8)}/{p.d.slice(5, 7)}</text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+function AspTrendSection({ regions }) {
+  const [open, setOpen] = useState(true);
+  const [level, setLevel] = useState('region');
+  const rows = useMemo(() => {
+    if (level === 'region') {
+      return regions.map(r => ({ key: r.regionName, name: r.regionName, sub: `${r.reps.length} مندوب`,
+        ...aspSeries(r.reps.flatMap(p => p.items)) }));
+    }
+    return regions.flatMap(r => r.reps.map(p => ({ key: `${r.regionName}|${p.repName}`, name: p.repName,
+      sub: r.regionName, ...aspSeries(p.items) })));
+  }, [regions, level]);
+  const ranked = useMemo(() => [...rows].filter(r => r.asp != null).sort((a, b) => b.asp - a.asp), [rows]);
+  const topAsp = ranked[0]?.asp;
+  if (!rows.some(r => r.points.length)) return null;   // daily feed: no dates → no trend
+  return (
+    <div className="srp-perf-wrap">
+      <div className="srp-perf-hdr" onClick={() => setOpen(v => !v)}>
+        <span className="srp-perf-hdr-title">📈 ترند متوسط السعر — {level === 'region' ? 'الفروع' : 'المناديب'}</span>
+        <span className="srp-perf-hdr-toggle">{open ? <ChevronDown size={16}/> : <ChevronLeft size={16}/>}</span>
+      </div>
+      {open && (
+        <div className="srp-asp-body">
+          <div className="srp-asp-toggle srp-no-print" role="tablist">
+            <button type="button" className={level === 'region' ? 'is-on' : ''} onClick={() => setLevel('region')}>الفروع</button>
+            <button type="button" className={level === 'rep' ? 'is-on' : ''} onClick={() => setLevel('rep')}>المناديب</button>
+          </div>
+          <div className="srp-asp-grid">
+            {ranked.map((r, i) => (
+              <div key={r.key} className={`srp-asp-card${r.asp === topAsp ? ' is-top' : ''}`}>
+                <div className="srp-asp-card-head">
+                  <div>
+                    <div className="srp-asp-name"><span className="srp-asp-rank">{i + 1}</span>{r.name}</div>
+                    <div className="srp-asp-sub">{r.sub} · {Math.round(r.qty).toLocaleString('en-US')} قطعة</div>
+                  </div>
+                  <div className={`srp-asp-val${r.asp === topAsp ? ' srp-asp-val--top' : ''}`}>
+                    {r.asp.toFixed(2)}<small> ر.س</small>
+                    {r.asp === topAsp && <div className="srp-asp-badge">الأعلى</div>}
+                  </div>
+                </div>
+                <AspSpark points={r.points} />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ── Performance Section ─────────────────────────────────────── */
 function PerfSection({ regions }) {
   const [open, setOpen] = useState(true);
@@ -1359,6 +1466,9 @@ function SalesContent({ period }) {
 
       {/* Item × region matrix — items, with their reps underneath */}
       {!isLoading && regions.length > 0 && <ItemMatrixSection regions={regions} />}
+
+      {/* ASP trend per branch / rep (monthly feed only — needs dated lines) */}
+      {!isLoading && regions.length > 0 && <AspTrendSection regions={regions} />}
 
       {/* Performance Section */}
       {!isLoading && regions.length > 0 && <PerfSection regions={regions} />}

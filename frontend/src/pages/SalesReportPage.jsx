@@ -564,9 +564,9 @@ function SalesContent({ period }) {
   const isMonthly  = period === 'monthly';
   // Monthly tab names the unique-customer column plainly; the daily one keeps «/ الزيارات».
   const custColLabel = isMonthly ? 'عدد العملاء' : 'عدد العملاء / الزيارات';
-  // BAD RETURN / GOOD RETURN columns — hidden for now at the user's request (2 Dec 2026).
-  // Set to `!isMonthly` to bring them back on the daily tab; the backend still parses both columns.
-  const showRet = false;
+  // BAD / GOOD RETURN columns — daily tab. Bad = credit memos listed in NetSuite report cr=580
+  // (linked by Transaction ID); every other credit memo in the daily report = good.
+  const showRet = !isMonthly;
   const fetchFn    = isMonthly ? api.monthly        : api.today;
   const refreshFn  = isMonthly ? api.monthlyRefresh : api.todayRefresh;
   const queryKey   = isMonthly ? 'sales-report-monthly' : 'sales-report-today';
@@ -1262,6 +1262,11 @@ function SalesContent({ period }) {
         </div>
       )}
 
+      {showRet && rawKpi.returnsSplit?.source === 'failed' && (
+        <div className="srp-ret-warn srp-no-print">
+          ⚠️ تعذّر جلب تقرير المرتجعات التالفة من NetSuite (cr=580) — أعمدة المرتجع التالف / السليم غير متاحة حالياً.
+        </div>
+      )}
       {/* KPIs */}
       <div className="srp-kpi-row">
         <KpiCard icon={<TrendingUp size={20}/>} label="إجمالي المبيعات (صافي)"

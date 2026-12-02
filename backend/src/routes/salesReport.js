@@ -25,6 +25,11 @@ const WEBQUERY_TODAY =
 const WEBQUERY_MONTHLY =
   BASE + '&cr=567&hash=AAEJ7tMQGKQv037BDZpR5EltRFFM2LKzXUE6yFc_mwTtmJaNCxU';
 
+// Bad returns (cr=580): every credit memo listed here is a BAD (damaged) return. Linked to the
+// daily report by Transaction ID; any other credit memo in the daily report is a GOOD return.
+const WEBQUERY_BAD_RETURNS =
+  BASE + '&cr=580&hash=AAEJ7tMQcsjCiGM45oiJMA4TCELlf61q37GGjNkAO81mGprrsoY';
+
 /* ── Caches ─────────────────────────────────────────────────── */
 let _cacheToday   = null, _cacheTodayAt   = 0;
 let _cacheMonthly = null, _cacheMonthlyAt = 0;
@@ -163,8 +168,34 @@ function normalizeRow(raw) {
 }
 
 /* ── Build hierarchical structure ──────────────────────────── */
-function buildHierarchy(rawRows) {
+function buildHierarchy(rawRows, { badIndex = null, badIndexFailed = false } = {}) {
   const normalized = rawRows.map(normalizeRow);
+  /* Returns split (daily): a credit-memo line (qty or value < 0) whose Transaction ID is in the
+     bad-returns report (cr=580) is BAD — matched per item when cr=580 lists that item, capped at the
+     quantity cr=580 gives; the rest of the line (and every credit memo not in cr=580) is GOOD. */
+  let retMatched = 0, retLines = 0;
+  if (badIndex) {
+    const left = new Map();   // remaining bad qty per txn|item, so two lines can't both claim it
+    for (const r of normalized) {
+      const isCM = r.qty < 0 || r.total < 0;
+      if (!isCM) { r.badRet = 0; r.goodRet = 0; continue; }
+      retLines++;
+      const q = Math.abs(r.qty);
+      const e = badIndex.get(txnKey(r.txn));
+      let bad = 0;
+      if (e) {
+        retMatched++;
+        const key = `${txnKey(r.txn)}|${r.itemName}`;
+        if (e.items.size && e.items.has(r.itemName)) {
+          const rem = left.has(key) ? left.get(key) : e.items.get(r.itemName);
+          bad = Math.min(q, rem); left.set(key, rem - bad);
+        } else if (!e.items.size) {
+          bad = q;   // cr=580 has no item column → the whole credit memo is bad
+        }
+      }
+      r.badRet = bad; r.goodRet = q - bad;
+    }
+  }
   console.log(`[SalesReport] parsed ${rawRows.length} rows`);
 
   normalized.forEach(r => {
@@ -254,6 +285,8 @@ function buildHierarchy(rawRows) {
     hasTxn:        rows.some(r => r.txn),
     hasCust:       rows.some(r => r.cust),
     hasReturns:    rows.some(r => r.badRet != null || r.goodRet != null),
+    returnsSplit:  badIndex ? { source: 'cr580', credit_memos_in_cr580: badIndex.size, return_lines: retLines, matched_lines: retMatched }
+                 : badIndexFailed ? { source: 'failed' } : null,
   };
 
   return { kpi, regions };
@@ -344,7 +377,11 @@ function filterByRegion(data, regionNames) {
 }
 
 /* ── Generic fetch ──────────────────────────────────────────── */
-async function fetchData(url) {
+async function fetchData(url, opts = {}) {
+  return buildHierarchy(await fetchRaw(url), opts);
+}
+
+async function fetchRaw(url) {
   const res = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/html,text/csv,*/*' },
     signal: AbortSignal.timeout(30_000),
@@ -352,10 +389,40 @@ async function fetchData(url) {
   if (!res.ok) throw new Error(`NetSuite HTTP ${res.status}`);
   const ct   = res.headers.get('content-type') || '';
   const text = await res.text();
-  const raw  = (ct.includes('html') || text.trimStart().startsWith('<'))
+  return (ct.includes('html') || text.trimStart().startsWith('<'))
     ? parseHTMLTable(text)
     : parseCSV(text);
-  return buildHierarchy(raw);
+}
+
+/* Transaction ID as a comparable key: "Credit Memo #CM-123" / "cm-123 " / "CM-123" → "CM-123". */
+function txnKey(v) {
+  return String(v || '').replace(/credit\s*memo/ig, '').replace(/[#\s]/g, '').toUpperCase();
+}
+
+/* cr=580 → Map(txnKey → { items: Map(itemName → qty), qty }). Subtotal / total rows have no txn. */
+async function fetchBadReturnsIndex() {
+  const raw = await fetchRaw(WEBQUERY_BAD_RETURNS);
+  const idx = new Map();
+  for (const r of raw.map(normalizeRow)) {
+    const k = txnKey(r.txn);
+    if (!k) continue;
+    const e = idx.get(k) || { items: new Map(), qty: 0 };
+    const q = Math.abs(r.qty);
+    e.qty += q;
+    if (r.itemName) e.items.set(r.itemName, (e.items.get(r.itemName) || 0) + q);
+    idx.set(k, e);
+  }
+  console.log(`[SalesReport] bad returns (cr=580): ${raw.length} rows, ${idx.size} credit memos`);
+  return idx;
+}
+
+/* Today's report + the bad-returns index (a cr=580 failure never blocks the sales report). */
+async function fetchToday() {
+  const [raw, badIndex] = await Promise.all([
+    fetchRaw(WEBQUERY_TODAY),
+    fetchBadReturnsIndex().catch(err => { console.error('[SalesReport] cr=580 failed:', err.message); return null; }),
+  ]);
+  return buildHierarchy(raw, { badIndex, badIndexFailed: badIndex == null });
 }
 
 /* ── Routes: Today ──────────────────────────────────────────── */
@@ -366,7 +433,7 @@ router.get('/', verifyToken, applyRegionFilter, async (req, res) => {
     return res.json(filterByRegion(_cacheToday, regionName));
   }
   try {
-    _cacheToday  = await fetchData(WEBQUERY_TODAY);
+    _cacheToday  = await fetchToday();
     _cacheTodayAt = Date.now();
     const regionName = await resolveRegionName(req.regionFilter);
     res.json(filterByRegion(_cacheToday, regionName));
@@ -383,7 +450,7 @@ router.get('/', verifyToken, applyRegionFilter, async (req, res) => {
 router.get('/refresh', verifyToken, applyRegionFilter, async (req, res) => {
   _cacheToday = null; _cacheTodayAt = 0;
   try {
-    _cacheToday  = await fetchData(WEBQUERY_TODAY);
+    _cacheToday  = await fetchToday();
     _cacheTodayAt = Date.now();
     const regionName = await resolveRegionName(req.regionFilter);
     const data = filterByRegion(_cacheToday, regionName);

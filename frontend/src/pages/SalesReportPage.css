@@ -1261,3 +1261,4 @@
 .srp-th-bad small, .srp-th-good small { font-size: 0.62rem; font-weight: 600; opacity: 0.75; }
 .srp-td-bad  { color: #b91c1c; font-size: 0.82rem; font-family: var(--font-en); }
 .srp-td-good { color: #15803d; font-size: 0.82rem; font-family: var(--font-en); }
+.srp-ret-warn { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 0.82rem; }

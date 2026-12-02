@@ -4088,10 +4088,25 @@ qty / value / invoices / customers / ASP; items under it are merged per customer
 feed carries the customer columns (else items sit directly under the rep, as before). Excel gains
 «رقم العميل» / «اسم العميل» and is one row per rep × customer × item. Checked headless with mocked data.
 The monthly tab labels that column / KPI / Excel header «عدد العملاء» (`custColLabel`); daily keeps «عدد العملاء / الزيارات».
-**BAD RETURN / GOOD RETURN — HIDDEN for now (`showRet = false`, user asked to remove them; set it back to `!isMonthly` to restore)**: `normalizeRow` reads any header
+**BAD RETURN / GOOD RETURN (daily tab, `showRet = !isMonthly`; briefly hidden, restored same day with the cr=580 link below)**: `normalizeRow` reads any header
 containing «Bad Return» / «Good Return» (also مرتجع تالف / مرتجع سليم) into `badRet` / `goodRet` (null when
 absent → «—»). qty / total now use `findMain`, which skips return headers — otherwise «Bad Return Qty»
 would satisfy the loose 'qty' match and «Total Bad Return» the 'total' match. Lines with qty 0 and value 0
 but a return quantity are kept. Summed at region / rep / customer / item / footer (`RetCells`, `retSum`),
 shown as absolute numbers, plus two Excel columns. The real daily report's header names were not visible
 from the sandbox — if NetSuite names them differently, extend the candidates in `normalizeRow`.
+
+### Bad vs good returns via NetSuite report cr=580 (2 Dec 2026)
+`WEBQUERY_BAD_RETURNS` (cr=580) lists the credit memos that are BAD (damaged) returns. `fetchToday()`
+fetches it in parallel with cr=565; `fetchBadReturnsIndex()` builds `txnKey → {items: Map(item → qty)}`
+(`txnKey` strips «Credit Memo», «#», spaces, upper-cases). In `buildHierarchy(raw, {badIndex})` every
+credit-memo line of the daily report (qty or value < 0) is split: bad = the quantity cr=580 gives for
+that Transaction ID + item (capped, consumed so two lines can't both claim it; if cr=580 has no item
+column, the whole memo is bad); the rest, and every memo absent from cr=580, is good. Non-memo lines
+carry 0/0. This overrides any «Bad/Good Return» columns. `kpi.returnsSplit` = {source:'cr580',
+credit_memos_in_cr580, return_lines, matched_lines} or {source:'failed'} (cr=580 unreachable → the
+sales report still loads, a red banner says the split is unavailable). Monthly tab untouched.
+Unit-tested on synthetic tables; the real cr=580 layout (its Transaction ID column name/format) could
+not be inspected from the sandbox — if `matched_lines` stays 0 while bad returns exist, compare the
+two reports' Transaction ID formats first.
+

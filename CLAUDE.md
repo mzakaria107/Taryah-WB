@@ -4147,3 +4147,12 @@ z-index 3; static in print). The region / rep / customer rows and the footer use
 name + type — split into the name cell + an empty type cell so only ONE column is frozen at every level.
 On ≤ 760px the frozen column is 150px … 58vw and wraps. Checked headless at 400px: table scrollWidth
 1001 vs 362 visible, scrolling to the far left keeps the first column at the same x.
+**Item-details table + full-screen (same day)**: the frozen-column rules now live on `.srp-table--frozen`
+(main table AND the «تفاصيل المبيعات بالأصناف» matrix; its footer colSpan split the same way).
+`FsWrap` wraps the main table, the item matrix and «أداء المناديب»: a ⛶ button on the table's top-left
+corner opens it full-screen — `requestFullscreen` (+ `screen.orientation.lock('landscape')` where
+allowed, i.e. Android) or a fixed overlay where not (iPhone Safari). The table is zoomed (CSS `zoom`)
+to fit the screen width so every column shows; «حجم طبيعي» = 1:1 with horizontal scroll; Esc / إغلاق /
+leaving browser full-screen closes it; body scroll locked while open. Checked headless at 400px:
+matrix scrollWidth 792 vs 362 with the first column fixed; full-screen fits a 1001px table into
+391px (zoom 0.40); natural size and close work.

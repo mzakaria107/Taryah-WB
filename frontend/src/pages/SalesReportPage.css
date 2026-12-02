@@ -1327,19 +1327,49 @@
    RTL → the first column sits on the right, so it sticks to right: 0. Each frozen cell takes its
    row's background (inherit) so the scrolled cells pass underneath it. */
 .srp-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.srp-table--main th:first-child,
-.srp-table--main td:first-child {
+.srp-table--frozen th:first-child,
+.srp-table--frozen td:first-child {
   position: sticky; right: 0; z-index: 2;
   background: inherit;
   box-shadow: -6px 0 6px -6px rgba(15, 23, 42, .25);
 }
-.srp-table--main thead th:first-child { z-index: 3; background: #f8fafc; }
+.srp-table--frozen thead th:first-child { z-index: 3; background: #f8fafc; }
 .srp-region-type { border-bottom: 1px solid #bfdbfe; }
 @media (max-width: 760px) {
-  .srp-table--main th:first-child,
-  .srp-table--main td:first-child { min-width: 150px; max-width: 58vw; white-space: normal; }
+  .srp-table--frozen th:first-child,
+  .srp-table--frozen td:first-child { min-width: 150px; max-width: 58vw; white-space: normal; }
+  .srp-im-table .srp-im-name { min-width: 150px; }
 }
 @media print {
   .srp-table-wrap { overflow: visible; }
-  .srp-table--main th:first-child, .srp-table--main td:first-child { position: static; box-shadow: none; }
+  .srp-table--frozen th:first-child, .srp-table--frozen td:first-child { position: static; box-shadow: none; }
 }
+
+/* ── Full-screen table (FsWrap) ── */
+.srp-fs-outer { position: relative; }
+.srp-fs-btn {
+  position: absolute; top: 6px; left: 6px; z-index: 5;
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+  border: 1px solid var(--color-border, #e2e8f0); border-radius: 8px; background: var(--color-surface, #fff);
+  color: #334155; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08); opacity: .85;
+}
+.srp-fs-btn:hover { opacity: 1; color: #0f766e; border-color: #0f766e; }
+.srp-fs-on {
+  position: fixed !important; inset: 0; z-index: 10000; margin: 0 !important; border-radius: 0 !important;
+  background: var(--color-surface, #fff); overflow: auto !important; padding: 0 4px 12px;
+  -webkit-overflow-scrolling: touch;
+}
+.srp-fs-on:fullscreen { width: 100vw; height: 100vh; }
+.srp-fs-bar {
+  position: sticky; top: 0; right: 0; z-index: 6; display: flex; align-items: center; gap: 8px;
+  padding: 8px 6px; background: var(--color-surface, #fff); border-bottom: 1px solid var(--color-border, #e2e8f0);
+}
+.srp-fs-title { flex: 1; font-weight: 700; font-size: 0.9rem; color: var(--color-text, #1e293b); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srp-fs-bar button {
+  font: inherit; font-size: 0.78rem; padding: 5px 10px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--color-border, #cbd5e1); background: var(--color-surface, #fff); color: #334155;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.srp-fs-bar .srp-fs-close { background: #0f766e; border-color: #0f766e; color: #fff; }
+body.srp-fs-lock { overflow: hidden; }
+@media print { .srp-fs-btn { display: none; } }

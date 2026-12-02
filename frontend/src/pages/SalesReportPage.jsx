@@ -1,11 +1,11 @@
-import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect, useLayoutEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as XLSX from 'xlsx';
 import {
   RefreshCw, ChevronDown, ChevronLeft, Printer,
   TrendingUp, Users, MapPin, Package, RotateCcw, Award, FileText,
   EyeOff, BarChart2, CalendarDays, Calendar, Table2,
-  SlidersHorizontal, Check, X, FileDown, DollarSign, ShieldAlert, Wallet,
+  SlidersHorizontal, Check, X, FileDown, DollarSign, ShieldAlert, Wallet, Maximize2, Minimize2,
 } from 'lucide-react';
 import client from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -98,6 +98,73 @@ function RetCells({ items, cls = '' }) {
     <td className={`srp-td srp-td-num srp-td-bad ${cls}`}>{fmtRet(retSum(items, 'badRet'))}</td>
     <td className={`srp-td srp-td-num srp-td-good ${cls}`}>{fmtRet(retSum(items, 'goodRet'))}</td>
   </>);
+}
+
+/* ── Full-screen wrapper for a table ──────────────────────────
+   A ⛶ button on the table's corner opens it over the whole screen (real Fullscreen API where the
+   browser allows it, plus landscape lock on Android; on iPhone a fixed overlay). By default the
+   table is zoomed to fit the screen width so every column shows; «حجم طبيعي» switches back to
+   1:1 with horizontal scroll. Esc / ✕ / leaving browser full-screen closes it. */
+function FsWrap({ className = '', title = '', children }) {
+  const ref = useRef(null);
+  const [fs, setFs] = useState(false);
+  const [fit, setFit] = useState(true);
+  const applyZoom = useCallback(() => {
+    const box = ref.current; const tbl = box?.querySelector('table');
+    if (!tbl) return;
+    tbl.style.zoom = '';
+    if (!fs || !fit) return;
+    const natural = tbl.scrollWidth, avail = box.clientWidth - 8;
+    if (natural > avail) tbl.style.zoom = String(Math.max(0.3, avail / natural));
+  }, [fs, fit]);
+  useLayoutEffect(() => { applyZoom(); }, [applyZoom, children]);
+  useEffect(() => {
+    if (!fs) return undefined;
+    const onResize = () => applyZoom();
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    const onFsChange = () => { if (!document.fullscreenElement) setFs(false); };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.body.classList.add('srp-fs-lock');
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.body.classList.remove('srp-fs-lock');
+    };
+  }, [fs, applyZoom]); // eslint-disable-line react-hooks/exhaustive-deps
+  const open = () => {
+    setFs(true); setFit(true);
+    const el = ref.current;
+    try {
+      const p = el?.requestFullscreen?.() || el?.webkitRequestFullscreen?.();
+      if (p && p.then) p.then(() => window.screen?.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+    } catch { /* overlay only */ }
+  };
+  function close() {
+    try { if (document.fullscreenElement) document.exitFullscreen(); } catch { /* ignore */ }
+    setFs(false);
+  }
+  return (
+    <div className="srp-fs-outer">
+      <button type="button" className="srp-fs-btn srp-no-print" onClick={open} title="عرض الجدول بملء الشاشة" aria-label="ملء الشاشة">
+        <Maximize2 size={15} />
+      </button>
+      <div ref={ref} className={`${className}${fs ? ' srp-fs-on' : ''}`}>
+        {fs && (
+          <div className="srp-fs-bar">
+            <span className="srp-fs-title">{title}</span>
+            <button type="button" onClick={() => setFit(v => !v)}>{fit ? 'حجم طبيعي' : 'ملاءمة للشاشة'}</button>
+            <button type="button" className="srp-fs-close" onClick={close} aria-label="إغلاق"><Minimize2 size={15} /> إغلاق</button>
+          </div>
+        )}
+        {children}
+      </div>
+    </div>
+  );
 }
 
 /* ── Column sort for the main table (every level: region / rep / customer / item) ──
@@ -477,7 +544,7 @@ function PerfSection({ regions }) {
             )}
           </div>
 
-          <div className="srp-perf-table-wrap">
+          <FsWrap className="srp-perf-table-wrap" title="أداء المناديب">
             <table className="srp-perf-table">
               <thead>
                 <tr className="srp-perf-thead">
@@ -537,7 +604,7 @@ function PerfSection({ regions }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </FsWrap>
         </>
       )}
     </div>
@@ -631,8 +698,8 @@ function ItemMatrixSection({ regions }) {
         </span>
       </div>
       {open && (
-        <div className="srp-perf-table-wrap">
-          <table className="srp-table srp-im-table">
+        <FsWrap className="srp-perf-table-wrap" title="تفاصيل المبيعات بالأصناف">
+          <table className="srp-table srp-im-table srp-table--frozen">
             <thead>
               <tr className="srp-thead-row">
                 <th className="srp-th srp-th-name srp-im-name">الفئة / الصنف / المندوب</th>
@@ -706,7 +773,8 @@ function ItemMatrixSection({ regions }) {
             </tbody>
             <tfoot>
               <tr className="srp-tfoot-row">
-                <td className="srp-td" colSpan={2}><strong>الإجمالي الكلي (صافي) — {categories.length} فئة · {rows.length} صنف</strong></td>
+                <td className="srp-td"><strong>الإجمالي الكلي (صافي) — {categories.length} فئة · {rows.length} صنف</strong></td>
+                <td className="srp-td" />
                 {regionNames.map(n => <MatrixCell key={n} c={totals.byRegion[n]} bold />)}
                 <td className="srp-td srp-td-num"><NetVal n={totals.qty} isQty bold /></td>
                 <td className="srp-td srp-td-num srp-td-total"><NetVal n={totals.total} bold /></td>
@@ -714,7 +782,7 @@ function ItemMatrixSection({ regions }) {
               </tr>
             </tfoot>
           </table>
-        </div>
+        </FsWrap>
       )}
     </div>
   );
@@ -1485,13 +1553,13 @@ function SalesContent({ period }) {
       </div>
 
       {/* Matrix Table */}
-      <div className="srp-table-wrap">
+      <FsWrap className="srp-table-wrap" title={`تقرير المبيعات ${isMonthly ? 'الشهرية' : 'اليوم'}`}>
         {isLoading ? (
           <div className="srp-loading"><RefreshCw size={24} className="srp-spin"/><span>جارٍ تحميل البيانات من NetSuite…</span></div>
         ) : regions.length === 0 ? (
           <div className="srp-empty">لا توجد بيانات متاحة</div>
         ) : (
-          <table className="srp-table srp-table--main">
+          <table className="srp-table srp-table--main srp-table--frozen">
             <thead>
               <tr className="srp-thead-row">
                 <SortTh k="name" className="srp-th srp-th-name">المنطقة / المندوب / العميل / الصنف</SortTh>
@@ -1529,7 +1597,7 @@ function SalesContent({ period }) {
             </tfoot>
           </table>
         )}
-      </div>
+      </FsWrap>
 
       {/* Item × region matrix — items, with their reps underneath */}
       {!isLoading && regions.length > 0 && <ItemMatrixSection regions={regions} />}

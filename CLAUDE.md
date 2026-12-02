@@ -4105,7 +4105,10 @@ that Transaction ID + item (capped, consumed so two lines can't both claim it; i
 column, the whole memo is bad); the rest, and every memo absent from cr=580, is good. Non-memo lines
 carry 0/0. This overrides any «Bad/Good Return» columns. `kpi.returnsSplit` = {source:'cr580',
 credit_memos_in_cr580, return_lines, matched_lines} or {source:'failed'} (cr=580 unreachable → the
-sales report still loads, a red banner says the split is unavailable). Monthly tab untouched.
+sales report still loads, a red banner says the split is unavailable).
+**Monthly tab too (same day)**: `fetchWithReturns(url)` serves both tabs (`fetchToday` / `fetchMonthly`),
+cr=580 cached 60 s (`badIndexCached`, failures not cached); `showRet = true`. The monthly split is only
+as complete as cr=580's own date range — a memo in the month but outside cr=580's period reads as good.
 Unit-tested on synthetic tables; the real cr=580 layout (its Transaction ID column name/format) could
 not be inspected from the sandbox — if `matched_lines` stays 0 while bad returns exist, compare the
 two reports' Transaction ID formats first.

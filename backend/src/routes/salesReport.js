@@ -416,14 +416,22 @@ async function fetchBadReturnsIndex() {
   return idx;
 }
 
-/* Today's report + the bad-returns index (a cr=580 failure never blocks the sales report). */
-async function fetchToday() {
-  const [raw, badIndex] = await Promise.all([
-    fetchRaw(WEBQUERY_TODAY),
-    fetchBadReturnsIndex().catch(err => { console.error('[SalesReport] cr=580 failed:', err.message); return null; }),
-  ]);
+/* cr=580 is shared by the daily and monthly tabs — cached briefly so one refresh of each
+   doesn't download it twice. A failure is never cached. */
+let _badIdx = null, _badIdxAt = 0;
+async function badIndexCached(force = false) {
+  if (!force && _badIdx && Date.now() - _badIdxAt < 60 * 1000) return _badIdx;
+  try { _badIdx = await fetchBadReturnsIndex(); _badIdxAt = Date.now(); return _badIdx; }
+  catch (err) { console.error('[SalesReport] cr=580 failed:', err.message); return null; }
+}
+
+/* A sales report + the bad-returns index (a cr=580 failure never blocks the sales report). */
+async function fetchWithReturns(url) {
+  const [raw, badIndex] = await Promise.all([fetchRaw(url), badIndexCached()]);
   return buildHierarchy(raw, { badIndex, badIndexFailed: badIndex == null });
 }
+const fetchToday   = () => fetchWithReturns(WEBQUERY_TODAY);
+const fetchMonthly = () => fetchWithReturns(WEBQUERY_MONTHLY);
 
 /* ── Routes: Today ──────────────────────────────────────────── */
 router.get('/', verifyToken, applyRegionFilter, async (req, res) => {
@@ -468,7 +476,7 @@ router.get('/monthly', verifyToken, applyRegionFilter, async (req, res) => {
     return res.json(filterByRegion(_cacheMonthly, regionName));
   }
   try {
-    _cacheMonthly  = await fetchData(WEBQUERY_MONTHLY);
+    _cacheMonthly  = await fetchMonthly();
     _cacheMonthlyAt = Date.now();
     const regionName = await resolveRegionName(req.regionFilter);
     res.json(filterByRegion(_cacheMonthly, regionName));
@@ -485,7 +493,7 @@ router.get('/monthly', verifyToken, applyRegionFilter, async (req, res) => {
 router.get('/monthly/refresh', verifyToken, applyRegionFilter, async (req, res) => {
   _cacheMonthly = null; _cacheMonthlyAt = 0;
   try {
-    _cacheMonthly  = await fetchData(WEBQUERY_MONTHLY);
+    _cacheMonthly  = await fetchMonthly();
     _cacheMonthlyAt = Date.now();
     const regionName = await resolveRegionName(req.regionFilter);
     const data = filterByRegion(_cacheMonthly, regionName);

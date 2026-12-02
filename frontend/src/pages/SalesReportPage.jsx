@@ -564,9 +564,9 @@ function SalesContent({ period }) {
   const isMonthly  = period === 'monthly';
   // Monthly tab names the unique-customer column plainly; the daily one keeps «/ الزيارات».
   const custColLabel = isMonthly ? 'عدد العملاء' : 'عدد العملاء / الزيارات';
-  // BAD / GOOD RETURN columns — daily tab. Bad = credit memos listed in NetSuite report cr=580
-  // (linked by Transaction ID); every other credit memo in the daily report = good.
-  const showRet = !isMonthly;
+  // BAD / GOOD RETURN columns — daily and monthly. Bad = credit memos listed in NetSuite report
+  // cr=580 (linked by Transaction ID); every other credit memo in the report = good.
+  const showRet = true;
   const fetchFn    = isMonthly ? api.monthly        : api.today;
   const refreshFn  = isMonthly ? api.monthlyRefresh : api.todayRefresh;
   const queryKey   = isMonthly ? 'sales-report-monthly' : 'sales-report-today';

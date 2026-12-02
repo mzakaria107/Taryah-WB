@@ -178,7 +178,7 @@ function buildHierarchy(rawRows, { badIndex = null, badIndexFailed = false } = {
     const left = new Map();   // remaining bad qty per txn|item, so two lines can't both claim it
     for (const r of normalized) {
       const isCM = r.qty < 0 || r.total < 0;
-      if (!isCM) { r.badRet = 0; r.goodRet = 0; continue; }
+      if (!isCM) { r.badRet = 0; r.goodRet = 0; r.badVal = 0; r.goodVal = 0; continue; }
       retLines++;
       const q = Math.abs(r.qty);
       const e = badIndex.get(txnKey(r.txn));
@@ -194,6 +194,11 @@ function buildHierarchy(rawRows, { badIndex = null, badIndexFailed = false } = {
         }
       }
       r.badRet = bad; r.goodRet = q - bad;
+      // Value split in the same proportion as the quantity (a value-only memo line, q = 0, is bad
+      // only when cr=580 marks the whole memo bad, i.e. lists no items).
+      const v = Math.abs(r.total);
+      const share = q > 0 ? bad / q : (e && !e.items.size ? 1 : 0);
+      r.badVal = Math.round(v * share * 100) / 100; r.goodVal = Math.round((v - r.badVal) * 100) / 100;
     }
   }
   console.log(`[SalesReport] parsed ${rawRows.length} rows`);
@@ -223,6 +228,8 @@ function buildHierarchy(rawRows, { badIndex = null, badIndexFailed = false } = {
       cust:     r.cust || null,
       custName: r.custName || null,
       badRet:   r.badRet,
+      badVal:   r.badVal ?? null,
+      goodVal:  r.goodVal ?? null,
       goodRet:  r.goodRet,
     });
   }

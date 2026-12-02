@@ -948,6 +948,9 @@ function SalesContent({ period }) {
       totalRevenue: allItems.reduce((s,i) => s + i.total, 0),
       totalQty:     allItems.reduce((s,i) => s + i.qty,   0),
       totalReturns: Math.abs(negItems.reduce((s,i) => s + i.total, 0)),
+      // Good / bad split (cr=580); null when the split isn't available.
+      retGoodQty: retSum(allItems, 'goodRet'), retGoodVal: retSum(allItems, 'goodVal'),
+      retBadQty:  retSum(allItems, 'badRet'),  retBadVal:  retSum(allItems, 'badVal'),
       invoiceCount: invCount(allItems),
       customerCount: custCount(allItems),
       regionsCount: regions.length,
@@ -1293,8 +1296,17 @@ function SalesContent({ period }) {
           value={kpi.customerCount == null ? '—' : fmtInv(kpi.customerCount)}
           sub={kpi.customerCount == null ? 'التقرير بدون External Id' : 'عملاء غير مكررين'}
           color="#0f766e" loading={isLoading} />
-        <KpiCard icon={<RotateCcw size={20}/>} label="المرتجعات"
-          value={`${fmtKpi(kpi.totalReturns)} ر.س`} color="#dc2626" loading={isLoading} />
+        {kpi.retGoodQty != null || kpi.retBadQty != null ? (<>
+          <KpiCard icon={<RotateCcw size={20}/>} label="مرتجعات صالحة"
+            value={`${fmtKpi(kpi.retGoodVal)} ر.س`} sub={`الكمية: ${fmtKpi(kpi.retGoodQty)}`}
+            color="#16a34a" loading={isLoading} />
+          <KpiCard icon={<RotateCcw size={20}/>} label="مرتجعات تالفة"
+            value={`${fmtKpi(kpi.retBadVal)} ر.س`} sub={`الكمية: ${fmtKpi(kpi.retBadQty)}`}
+            color="#dc2626" loading={isLoading} />
+        </>) : (
+          <KpiCard icon={<RotateCcw size={20}/>} label="المرتجعات"
+            value={`${fmtKpi(kpi.totalReturns)} ر.س`} color="#dc2626" loading={isLoading} />
+        )}
         <KpiCard icon={<Award size={20}/>} label="متوسط المبيعات / مندوب"
           value={kpi.repsCount ? `${fmtKpi((kpi.totalRevenue||0) / kpi.repsCount)} ر.س` : '—'}
           color="#d97706" loading={isLoading} />

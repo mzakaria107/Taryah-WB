@@ -4109,6 +4109,10 @@ sales report still loads, a red banner says the split is unavailable).
 **Monthly tab too (same day)**: `fetchWithReturns(url)` serves both tabs (`fetchToday` / `fetchMonthly`),
 cr=580 cached 60 s (`badIndexCached`, failures not cached); `showRet = true`. The monthly split is only
 as complete as cr=580's own date range — a memo in the month but outside cr=580's period reads as good.
+**Returns KPI cards split (same day)**: each memo line also carries `badVal` / `goodVal` — its |value|
+split in the same proportion as the quantity. The single «المرتجعات» card becomes «مرتجعات صالحة» and
+«مرتجعات تالفة» (value + quantity, summed client-side so they follow the filters); the old card returns
+when no split is available (cr=580 failed).
 Unit-tested on synthetic tables; the real cr=580 layout (its Transaction ID column name/format) could
 not be inspected from the sandbox — if `matched_lines` stays 0 while bad returns exist, compare the
 two reports' Transaction ID formats first.

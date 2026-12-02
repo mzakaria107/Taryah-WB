@@ -135,8 +135,11 @@ function normalizeRow(raw) {
   const iname = (findKey('Item: Name', 'Item Name', 'الصنف') ?? vals[4] ?? '').toString();
   const rep   = (findKey('Sales Rep', 'مندوب') ?? vals[5] ?? '').toString();
   const date  = (findKey('Date', 'التاريخ', 'تاريخ') ?? '').toString();
+  // Transaction ID (invoice / cash sale / credit memo number) — used to count unique invoices.
+  const txn   = (findKey('Transaction ID', 'Transaction Number', 'Document Number', 'Internal ID',
+                         'رقم المعاملة', 'رقم الفاتورة', 'رقم المستند') ?? '').toString().replace(/^=/, '').trim();
 
-  return { qty, total, location: loc, itemType: itype, itemName: iname, salesRep: rep, date };
+  return { qty, total, location: loc, itemType: itype, itemName: iname, salesRep: rep, date, txn };
 }
 
 /* ── Build hierarchical structure ──────────────────────────── */
@@ -165,6 +168,7 @@ function buildHierarchy(rawRows) {
       total:    r.total,
       avgPrice: itemAvg,
       date:     r.date || null,
+      txn:      r.txn || null,
     });
   }
 
@@ -223,6 +227,7 @@ function buildHierarchy(rawRows) {
     topRegion:     bestRegion?.regionName || regions[0]?.regionName || '—',
     topRep:        regions[0]?.reps[0]?.repName || '—',
     dateRange,
+    hasTxn:        rows.some(r => r.txn),
   };
 
   return { kpi, regions };

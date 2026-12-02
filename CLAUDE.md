@@ -4066,3 +4066,15 @@ UI: «مقارنة بلقطة يوم» picker (default = first snapshot day, cho
 and an «التغير اليومي» table (vs the base day and vs the previous saved day; today = live figure).
 Days nobody/nothing snapshotted (server down) are simply missing. Verified locally: region / rep /
 Direct / search filters on snapshots match the live slices; headless render with mocked API, no errors.
+
+## Sales report (NetSuite live, today / monthly) — «عدد الفواتير» (2 Dec 2026)
+
+`normalizeRow` in `salesReport.js` now reads the report's **Transaction ID** column (also tries
+Transaction Number / Document Number / Internal ID / رقم المعاملة / رقم الفاتورة) into `txn` on every
+item line; `kpi.hasTxn` says whether the feed carried it. Counting is client-side
+(`invoiceIds` / `invCount` in `SalesReportPage.jsx`) so it follows every filter (region, day, range,
+type, warehouse): unique `txn` per level — region / rep / item (`mergeItems` keeps a `txns` Set) /
+footer / KPI card «عدد الفواتير» / Excel column. A transaction counts only if one of its lines has
+qty or value > 0, so return-only credit memos are not invoices. No Transaction ID in the feed → «—».
+The sandbox can't reach NetSuite (proxy 403); tested on a synthetic HTML table (INV1 two lines + INV2
++ credit memo → 2 invoices for the rep, item X 2, Y 1).

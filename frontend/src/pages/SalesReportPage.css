@@ -1091,7 +1091,7 @@
   }
 
   .srp-kpi-row {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, 1fr);
     gap: 8px;
     margin-bottom: 14px;
   }
@@ -1242,3 +1242,7 @@
 .srp-ms__only { opacity: 0; }
 .srp-ms__opt:hover .srp-ms__only { opacity: 1; }
 .srp-ms__empty { padding: 8px; color: #94a3b8; font-size: 0.8rem; }
+
+/* ── Unique invoice count column ── */
+.srp-th-inv { color: #4f46e5; white-space: nowrap; }
+.srp-td-inv { color: #3730a3; font-size: 0.82rem; font-family: var(--font-en); }

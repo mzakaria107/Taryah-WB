@@ -3741,6 +3741,15 @@ behaviour, cells merged client-side) and labels each month header «يناير 2
 fee split still runs per raw branch-year-month row. The top KPI cards stay whole-period: their
 fee exclusions use `allYearsFees` (all years), not the year-filtered matrix.
 
+## Rep debt page — debt cards by invoice month and by age (2 Dec 2026)
+
+Above the tabs (`debtCards`): «المديونية شهر بشهر» (one card per invoice month, oldest first, «بدون تاريخ»
+when a date is missing) and «أعمار المديونية» (0 / 1-7 / 8-15 / 16-30 / 31-60 / 61-90 / 91-120 / >120 days,
+same buckets as the aging page; no date → oldest bucket). Amount = SUM(balance), with invoice count and
+share of the total; built from the same filtered `invoices` as the KPIs, so the Carrefour / zero
+exclusions apply. Screen only (`rd-no-print`): the customers-tab print paginates with a fixed page-1
+reserve (`PRINT_FIRST_PAGE_RESERVE`), which extra cards would overflow.
+
 ## Rep debt page — «كود العميل» column on the invoices tab (3 Nov 2026)
 
 `INV_COLUMNS` gained `customer_id` (sortable, after «رقم الفاتورة»); row cell, empty-state colSpan

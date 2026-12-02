@@ -460,3 +460,24 @@
 .rd-table--inv .rd-th--note-main { min-width: 250px; }
 .rd-table--inv .rd-td-note--main { max-width: 300px; }
 .rd-table--inv .rd-td-note--main .abp-note-cell, .rd-table--inv .rd-td-note--main .abp-note-cell-text { max-width: 288px; }
+
+/* ── Debt by invoice month + by age bucket (cards above the tabs) ── */
+.rd-debt-cards { margin: -8px 0 20px; }
+.rd-debt-cards-title { font-size: 0.8rem; font-weight: 700; color: var(--color-text-muted, #64748b); margin: 8px 0 6px; }
+.rd-debt-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.rd-debt-card { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px;
+  background: var(--color-surface, #fff); border: 1px solid var(--color-border, #e2e8f0); border-top: 3px solid #64748b; }
+.rd-debt-card.is-empty { opacity: 0.5; }
+.rd-debt-card-lbl { font-size: 0.74rem; font-weight: 600; color: var(--color-text-muted, #64748b); }
+.rd-debt-card-val { font-size: 1.05rem; font-weight: 800; font-family: var(--font-en); color: var(--color-text, #1e293b); direction: ltr; text-align: right; }
+.rd-debt-card-sub { font-size: 0.68rem; color: #94a3b8; }
+.rd-debt-card--month { border-top-color: #f59e0b; }
+.rd-debt-card--b0   { border-top-color: #0ea5e9; }
+.rd-debt-card--b7   { border-top-color: #22c55e; }
+.rd-debt-card--b15  { border-top-color: #4ade80; }
+.rd-debt-card--b30  { border-top-color: #84cc16; }
+.rd-debt-card--b60  { border-top-color: #f59e0b; }
+.rd-debt-card--b90  { border-top-color: #f97316; }
+.rd-debt-card--b120 { border-top-color: #ef4444; }
+.rd-debt-card--bmax { border-top-color: #7f1d1d; }
+@media print { .rd-debt-card { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

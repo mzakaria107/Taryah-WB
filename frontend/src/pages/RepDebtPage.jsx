@@ -181,6 +181,41 @@ export default function RepDebtPage() {
     return rows;
   }, [rawInvoices, excludeCarrefour, excludeZero]);
 
+  /* Cards above the tabs: the rep's open debt by invoice MONTH and by AGE bucket (same buckets as the
+     aging page). Built from the same filtered invoices as the totals, so they follow the exclusions. */
+  const AGE_BUCKETS = [
+    { key: 'b0',   label: '0 يوم',        test: d => d <= 0 },
+    { key: 'b7',   label: '1-7 يوم',      test: d => d >= 1 && d <= 7 },
+    { key: 'b15',  label: '8-15 يوم',     test: d => d >= 8 && d <= 15 },
+    { key: 'b30',  label: '16-30 يوم',    test: d => d >= 16 && d <= 30 },
+    { key: 'b60',  label: '31-60 يوم',    test: d => d >= 31 && d <= 60 },
+    { key: 'b90',  label: '61-90 يوم',    test: d => d >= 61 && d <= 90 },
+    { key: 'b120', label: '91-120 يوم',   test: d => d >= 91 && d <= 120 },
+    { key: 'bmax', label: 'أكثر من 120',  test: d => d > 120 },
+  ];
+  const debtCards = useMemo(() => {
+    const MONTHS_AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+    const total = invoices.reduce((t, inv) => t + Number(inv.balance || 0), 0);
+    const months = new Map();
+    const buckets = AGE_BUCKETS.map(b => ({ ...b, amount: 0, count: 0 }));
+    invoices.forEach(inv => {
+      const bal = Number(inv.balance || 0);
+      const iso = inv.invoice_date ? String(inv.invoice_date).slice(0, 7) : 'none';
+      const m = months.get(iso) || { key: iso, amount: 0, count: 0 };
+      m.amount += bal; m.count += 1; months.set(iso, m);
+      const age = ageDays(inv.invoice_date);
+      const b = buckets.find(x => x.test(age == null ? 9999 : age)); // no date → oldest bucket
+      b.amount += bal; b.count += 1;
+    });
+    const monthList = [...months.values()].sort((a, b) => a.key.localeCompare(b.key)).map(m => ({
+      ...m, label: m.key === 'none' ? 'بدون تاريخ' : `${MONTHS_AR[Number(m.key.slice(5, 7)) - 1]} ${m.key.slice(0, 4)}`,
+    }));
+    const pct = x => (total ? (x / total) * 100 : 0);
+    monthList.forEach(m => { m.pct = pct(m.amount); });
+    buckets.forEach(b => { b.pct = pct(b.amount); });
+    return { months: monthList, buckets };
+  }, [invoices]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /* Per-invoice notes (kind=invoice, keyed by invoice_number). Each customer row expands into its
      unpaid / partially-paid invoices, where a note can be written per invoice. Exports and print
      list a customer's invoices ONLY when they carry a note — otherwise the customer row alone. */
@@ -572,6 +607,32 @@ export default function RepDebtPage() {
               </div>
             </div>
           </div>
+
+          {/* ── Debt by invoice month + by age bucket ── */}
+          {invoices.length > 0 && (
+            <div className="rd-debt-cards rd-no-print">
+              <div className="rd-debt-cards-title">المديونية شهر بشهر</div>
+              <div className="rd-debt-cards-grid">
+                {debtCards.months.map(m => (
+                  <div key={m.key} className="rd-debt-card rd-debt-card--month">
+                    <span className="rd-debt-card-lbl">{m.label}</span>
+                    <span className="rd-debt-card-val">{fmt(m.amount)}</span>
+                    <span className="rd-debt-card-sub">{m.count} فاتورة · {m.pct.toFixed(1)}%</span>
+                  </div>
+                ))}
+              </div>
+              <div className="rd-debt-cards-title">أعمار المديونية</div>
+              <div className="rd-debt-cards-grid">
+                {debtCards.buckets.map(b => (
+                  <div key={b.key} className={`rd-debt-card rd-debt-card--${b.key}${b.amount ? '' : ' is-empty'}`}>
+                    <span className="rd-debt-card-lbl">{b.label}</span>
+                    <span className="rd-debt-card-val">{fmt(b.amount)}</span>
+                    <span className="rd-debt-card-sub">{b.count} فاتورة · {b.pct.toFixed(1)}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* ── Tabs ── */}
           <div className="rd-tabs rd-no-print">

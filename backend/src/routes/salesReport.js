@@ -127,9 +127,21 @@ function normalizeRow(raw) {
     }
     return null;
   };
+  // Same, but never a return column — "Bad Return Qty" contains "qty", "Total Bad Return" contains "total".
+  const isRet = k => /return|مرتجع/i.test(k);
+  const findMain = (...candidates) => {
+    for (const c of candidates) {
+      const k = keys.find(k => !isRet(k) && k.toLowerCase().includes(c.toLowerCase()));
+      if (k) return raw[k];
+    }
+    return null;
+  };
 
-  const qty   = parseNum(findKey('Quantity', 'qty', 'كمية')  ?? vals[0]);
-  const total = parseNum(findKey('Transaction Total', 'total', 'إجمالي') ?? vals[1]);
+  const qty   = parseNum(findMain('Quantity', 'qty', 'كمية')  ?? vals[0]);
+  const total = parseNum(findMain('Transaction Total', 'total', 'إجمالي') ?? vals[1]);
+  // BAD RETURN / GOOD RETURN columns of the daily report (null when the feed has none).
+  const badRaw  = findKey('Bad Return', 'BadReturn', 'مرتجع تالف');
+  const goodRaw = findKey('Good Return', 'GoodReturn', 'مرتجع سليم');
   const loc   = (findKey('Location', 'موقع') ?? vals[2] ?? '').toString();
   const itype = (findKey('Item Type', 'نوع الصنف') ?? vals[3] ?? '').toString();
   const iname = (findKey('Item: Name', 'Item Name', 'الصنف') ?? vals[4] ?? '').toString();
@@ -146,7 +158,8 @@ function normalizeRow(raw) {
   // Customer/Project: Company Name — the customer's name (shown with the External Id).
   const custName = (findKey('Customer/Project: Company Name', 'Company Name', 'اسم العميل') ?? '').toString().trim();
 
-  return { qty, total, location: loc, itemType: itype, itemName: iname, salesRep: rep, date, txn, cust, custName };
+  return { qty, total, location: loc, itemType: itype, itemName: iname, salesRep: rep, date, txn, cust, custName,
+           badRet: badRaw == null ? null : parseNum(badRaw), goodRet: goodRaw == null ? null : parseNum(goodRaw) };
 }
 
 /* ── Build hierarchical structure ──────────────────────────── */
@@ -158,7 +171,7 @@ function buildHierarchy(rawRows) {
     if (!r.salesRep || r.salesRep === '- Unassigned -') r.salesRep = 'غير محدد';
   });
 
-  const rows = normalized.filter(r => r.itemName && !(r.qty === 0 && r.total === 0));
+  const rows = normalized.filter(r => r.itemName && !(r.qty === 0 && r.total === 0 && !r.badRet && !r.goodRet));
   console.log(`[SalesReport] after filter: ${rows.length} rows`);
   if (rows[0]) console.log('[SalesReport] filtered row[0]:', rows[0]);
 
@@ -178,6 +191,8 @@ function buildHierarchy(rawRows) {
       txn:      r.txn || null,
       cust:     r.cust || null,
       custName: r.custName || null,
+      badRet:   r.badRet,
+      goodRet:  r.goodRet,
     });
   }
 
@@ -238,6 +253,7 @@ function buildHierarchy(rawRows) {
     dateRange,
     hasTxn:        rows.some(r => r.txn),
     hasCust:       rows.some(r => r.cust),
+    hasReturns:    rows.some(r => r.badRet != null || r.goodRet != null),
   };
 
   return { kpi, regions };

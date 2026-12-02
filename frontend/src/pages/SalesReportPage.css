@@ -1254,3 +1254,10 @@
 .srp-cust-num { font-weight: 600; color: #334155; }
 .srp-td-item.srp-td-item--nested { padding-right: 64px !important; }
 @media print { .srp-cust-row { break-inside: avoid; } }
+
+/* ── BAD / GOOD RETURN columns (daily tab) ── */
+.srp-th-bad  { color: #b91c1c; white-space: nowrap; }
+.srp-th-good { color: #15803d; white-space: nowrap; }
+.srp-th-bad small, .srp-th-good small { font-size: 0.62rem; font-weight: 600; opacity: 0.75; }
+.srp-td-bad  { color: #b91c1c; font-size: 0.82rem; font-family: var(--font-en); }
+.srp-td-good { color: #15803d; font-size: 0.82rem; font-family: var(--font-en); }

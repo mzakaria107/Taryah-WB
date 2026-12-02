@@ -90,9 +90,18 @@ const invCount  = items => { const s = uniqueIds(items, 'txn', 'txns'); return s
 // Unique customers (Customer/Project: External Id) — same rule: a customer with returns only isn't a visit.
 const custCount = items => { const s = uniqueIds(items, 'cust', 'custs'); return s ? s.size : null; };
 const fmtInv = n => (n == null ? '—' : Number(n).toLocaleString('en-US'));
+// BAD / GOOD RETURN sums (null when no line carries the column).
+const retSum = (items, f) => { let any = false, t = 0; for (const i of items) if (i[f] != null) { any = true; t += Number(i[f]) || 0; } return any ? t : null; };
+const fmtRet = n => (n == null ? '—' : n === 0 ? '—' : Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 2 }));
+function RetCells({ items, cls = '' }) {
+  return (<>
+    <td className={`srp-td srp-td-num srp-td-bad ${cls}`}>{fmtRet(retSum(items, 'badRet'))}</td>
+    <td className={`srp-td srp-td-num srp-td-good ${cls}`}>{fmtRet(retSum(items, 'goodRet'))}</td>
+  </>);
+}
 
 /* ── Item row ────────────────────────────────────────────────── */
-function ItemRow({ item, nested = false }) {
+function ItemRow({ item, nested = false, showRet = false }) {
   const isReturn = item.qty < 0 || item.total < 0;
   const avg = item.qty !== 0
     ? Math.abs(item.avgPrice != null ? item.avgPrice : item.total / item.qty)
@@ -113,6 +122,7 @@ function ItemRow({ item, nested = false }) {
       <td className="srp-td srp-td-num srp-td-total"><NetVal n={item.total} /></td>
       <td className="srp-td srp-td-num srp-td-inv">{fmtInv(item.txns ? item.txns.size : null)}</td>
       <td className="srp-td srp-td-num srp-td-inv">{fmtInv(item.custs ? item.custs.size : null)}</td>
+      {showRet && <RetCells items={[item]} />}
       <td className="srp-td srp-td-num srp-td-avg">{avg != null ? fmtC(avg) : '—'}</td>
     </tr>
   );
@@ -131,10 +141,13 @@ function mergeItems(items) {
     const pos = it.qty > 0 || it.total > 0;
     if (m) {
       m.qty += it.qty; m.total += it.total;
+      if (it.badRet != null)  m.badRet  = (m.badRet  || 0) + Number(it.badRet);
+      if (it.goodRet != null) m.goodRet = (m.goodRet || 0) + Number(it.goodRet);
       if (sale) (m.txns = m.txns || new Set()).add(it.txn);
       if (it.cust && pos) (m.custs = m.custs || new Set()).add(it.cust);
     }
     else map.set(key, { itemName: it.itemName, itemType: it.itemType, qty: it.qty, total: it.total, avgPrice: null,
+                        badRet: it.badRet ?? null, goodRet: it.goodRet ?? null,
                         txns: it.txn ? new Set(sale ? [it.txn] : []) : null,
                         custs: it.cust ? new Set(pos ? [it.cust] : []) : null });
   }
@@ -156,7 +169,7 @@ function groupByCustomer(items) {
 const custLabel = c => (c.code ? `${c.name || 'بدون اسم'} (${c.code})` : (c.name || 'عميل غير محدد'));
 
 /* ── Customer block (between rep and items) ─────────────────── */
-function CustomerBlock({ cust }) {
+function CustomerBlock({ cust, showRet = false }) {
   const [open, setOpen] = useState(false);
   const items = useMemo(() => mergeItems(cust.lines), [cust.lines]);
   return (
@@ -171,17 +184,18 @@ function CustomerBlock({ cust }) {
         <td className="srp-td srp-td-num srp-cust-num srp-td-total"><NetVal n={cust.total} /></td>
         <td className="srp-td srp-td-num srp-td-inv srp-cust-num">{fmtInv(invCount(cust.lines))}</td>
         <td className="srp-td srp-td-num srp-td-inv srp-cust-num">{fmtInv(custCount(cust.lines))}</td>
+        {showRet && <RetCells items={cust.lines} cls="srp-cust-num" />}
         <td className="srp-td srp-td-num srp-td-avg srp-cust-num">
           {cust.qty !== 0 ? fmtC(Math.abs(cust.total / cust.qty)) : '—'}
         </td>
       </tr>
-      {open && items.map(item => <ItemRow key={`${item.itemName}|${item.itemType || ''}`} item={item} nested />)}
+      {open && items.map(item => <ItemRow key={`${item.itemName}|${item.itemType || ''}`} item={item} nested showRet={showRet} />)}
     </>
   );
 }
 
 /* ── Rep block ───────────────────────────────────────────────── */
-function RepBlock({ rep, defaultOpen = false }) {
+function RepBlock({ rep, defaultOpen = false, showRet = false }) {
   const [open, setOpen] = useState(defaultOpen);
   const items = useMemo(() => mergeItems(rep.items), [rep.items]);
   // Customer level only when the feed carries the customer columns; otherwise items directly.
@@ -199,19 +213,20 @@ function RepBlock({ rep, defaultOpen = false }) {
         <td className="srp-td srp-td-num srp-rep-num srp-td-total"><NetVal n={rep.total} /></td>
         <td className="srp-td srp-td-num srp-td-inv srp-rep-num">{fmtInv(invCount(rep.items))}</td>
         <td className="srp-td srp-td-num srp-td-inv srp-rep-num">{fmtInv(custCount(rep.items))}</td>
+        {showRet && <RetCells items={rep.items} cls="srp-rep-num" />}
         <td className="srp-td srp-td-num srp-td-avg srp-rep-num">
           {rep.qty !== 0 ? fmtC(Math.abs(rep.avgPrice ?? 0)) : '—'}
         </td>
       </tr>
       {open && (customers
-        ? customers.map(c => <CustomerBlock key={c.key} cust={c} />)
-        : items.map(item => <ItemRow key={`${item.itemName}|${item.itemType || ''}`} item={item} />))}
+        ? customers.map(c => <CustomerBlock key={c.key} cust={c} showRet={showRet} />)
+        : items.map(item => <ItemRow key={`${item.itemName}|${item.itemType || ''}`} item={item} showRet={showRet} />))}
     </>
   );
 }
 
 /* ── Region block ────────────────────────────────────────────── */
-function RegionBlock({ region, rank }) {
+function RegionBlock({ region, rank, showRet = false }) {
   const [open, setOpen] = useState(rank === 0);
   return (
     <>
@@ -228,12 +243,13 @@ function RegionBlock({ region, rank }) {
         <td className="srp-td srp-td-num srp-region-num srp-td-total"><NetVal n={region.total} bold /></td>
         <td className="srp-td srp-td-num srp-td-inv srp-region-num"><strong>{fmtInv(invCount(region.reps.flatMap(r => r.items)))}</strong></td>
         <td className="srp-td srp-td-num srp-td-inv srp-region-num"><strong>{fmtInv(custCount(region.reps.flatMap(r => r.items)))}</strong></td>
+        {showRet && <RetCells items={region.reps.flatMap(r => r.items)} cls="srp-region-num" />}
         <td className="srp-td srp-td-num srp-td-avg srp-region-num">
           {region.qty !== 0 ? <strong>{fmtC(Math.abs(region.avgPrice ?? 0))}</strong> : '—'}
         </td>
       </tr>
       {open && region.reps.map(rep => (
-        <RepBlock key={rep.repName} rep={rep} defaultOpen={region.reps.length === 1} />
+        <RepBlock key={rep.repName} rep={rep} defaultOpen={region.reps.length === 1} showRet={showRet} />
       ))}
     </>
   );
@@ -548,6 +564,8 @@ function SalesContent({ period }) {
   const isMonthly  = period === 'monthly';
   // Monthly tab names the unique-customer column plainly; the daily one keeps «/ الزيارات».
   const custColLabel = isMonthly ? 'عدد العملاء' : 'عدد العملاء / الزيارات';
+  // BAD RETURN / GOOD RETURN columns — daily tab only.
+  const showRet = !isMonthly;
   const fetchFn    = isMonthly ? api.monthly        : api.today;
   const refreshFn  = isMonthly ? api.monthlyRefresh : api.todayRefresh;
   const queryKey   = isMonthly ? 'sales-report-monthly' : 'sales-report-today';
@@ -724,6 +742,8 @@ function SalesContent({ period }) {
               'الإجمالي (ر.س)': item.total,
               'عدد الفواتير':    item.txns ? item.txns.size : '',
               [custColLabel]:    item.custs ? item.custs.size : '',
+              ...(showRet ? { 'مرتجع تالف (BAD RETURN)': item.badRet == null ? '' : Math.abs(item.badRet),
+                              'مرتجع سليم (GOOD RETURN)': item.goodRet == null ? '' : Math.abs(item.goodRet) } : {}),
               'متوسط السعر':     avg != null ? +avg.toFixed(2) : '',
             });
           }));
@@ -1290,11 +1310,13 @@ function SalesContent({ period }) {
                 <th className="srp-th srp-th-num srp-th-total">الإجمالي (ر.س)</th>
                 <th className="srp-th srp-th-num srp-th-inv">عدد الفواتير</th>
                 <th className="srp-th srp-th-num srp-th-inv">{custColLabel}</th>
+                {showRet && <th className="srp-th srp-th-num srp-th-bad">مرتجع تالف<br/><small>BAD RETURN</small></th>}
+                {showRet && <th className="srp-th srp-th-num srp-th-good">مرتجع سليم<br/><small>GOOD RETURN</small></th>}
                 <th className="srp-th srp-th-num srp-th-avg">متوسط السعر</th>
               </tr>
             </thead>
             <tbody>
-              {regions.map((region, i) => <RegionBlock key={region.regionName} region={region} rank={i} />)}
+              {regions.map((region, i) => <RegionBlock key={region.regionName} region={region} rank={i} showRet={showRet} />)}
             </tbody>
             <tfoot>
               <tr className="srp-tfoot-row">
@@ -1306,6 +1328,7 @@ function SalesContent({ period }) {
                 </td>
                 <td className="srp-td srp-td-num srp-td-inv"><strong>{fmtInv(kpi.invoiceCount)}</strong></td>
                 <td className="srp-td srp-td-num srp-td-inv"><strong>{fmtInv(kpi.customerCount)}</strong></td>
+                {showRet && <RetCells items={regions.flatMap(r => r.reps.flatMap(p => p.items))} cls="srp-bold" />}
                 <td className="srp-td srp-td-num srp-td-avg">
                   <strong>{kpi.totalQty ? fmtC(kpi.totalRevenue / Math.abs(kpi.totalQty)) : '—'}</strong>
                 </td>

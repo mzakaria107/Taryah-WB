@@ -3747,8 +3747,11 @@ Above the tabs (`debtCards`): «المديونية شهر بشهر» (one card p
 when a date is missing) and «أعمار المديونية» (0 / 1-7 / 8-15 / 16-30 / 31-60 / 61-90 / 91-120 / >120 days,
 same buckets as the aging page; no date → oldest bucket). Amount = SUM(balance), with invoice count and
 share of the total; built from the same filtered `invoices` as the KPIs, so the Carrefour / zero
-exclusions apply. Screen only (`rd-no-print`): the customers-tab print paginates with a fixed page-1
-reserve (`PRINT_FIRST_PAGE_RESERVE`), which extra cards would overflow.
+exclusions apply. **Printed too (2 Dec 2026)**: one `DebtCards` component renders both copies. Invoices-tab print uses
+the on-screen cards; on the customers tab the screen copy is `rd-no-print` and a compact copy
+(`rd-debt-cards--print`, `data-pfirst`) sits at the top of `.rd-print-pages-inner`, so
+`measurePrintPages` measures its real height at 1046px and adds it to page 1's reserve — page 1 just
+takes fewer rows instead of overflowing.
 
 ## Rep debt page — «كود العميل» column on the invoices tab (3 Nov 2026)
 

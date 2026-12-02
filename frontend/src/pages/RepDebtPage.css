@@ -481,3 +481,16 @@
 .rd-debt-card--b120 { border-top-color: #ef4444; }
 .rd-debt-card--bmax { border-top-color: #7f1d1d; }
 @media print { .rd-debt-card { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* Print copy of the debt cards — first page of the paginated customers print (measured in
+   measurePrintPages via [data-pfirst], so keep it compact and fixed). */
+.rd-debt-cards--print { margin: 0 0 8px; }
+.rd-debt-cards--print .rd-debt-cards-title { font-size: 11px; margin: 4px 0 4px; color: #334155; }
+.rd-debt-cards--print .rd-debt-cards-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 5px; }
+.rd-debt-cards--print .rd-debt-card { padding: 4px 6px; border-radius: 6px; gap: 0; box-shadow: none; }
+.rd-debt-cards--print .rd-debt-card-lbl { font-size: 10px; }
+.rd-debt-cards--print .rd-debt-card-val { font-size: 13px; }
+.rd-debt-cards--print .rd-debt-card-sub { font-size: 9px; color: #64748b; }
+@media print {
+  .rd-debt-cards:not(.rd-no-print) .rd-debt-card { box-shadow: none; }
+}

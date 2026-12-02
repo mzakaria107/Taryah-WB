@@ -43,7 +43,10 @@ function measurePrintPages(container) {
   const sizes = [];
   let page = 0, used = 0, count = 0;
   // Every page ends with its page-total row; the last one also carries the grand-total row.
-  const avail = p => PRINT_PAGE_H - (p === 0 ? PRINT_FIRST_PAGE_RESERVE : 0) - theadH - footH;
+  // Page 1 also carries the debt cards (month / age) — rendered inside this container at print
+  // width and marked data-pfirst, so their real printed height is reserved too.
+  const cardsH = hOf(container.querySelector('[data-pfirst]'));
+  const avail = p => PRINT_PAGE_H - (p === 0 ? PRINT_FIRST_PAGE_RESERVE + cardsH : 0) - theadH - footH;
   for (const h of rows) {
     if (count > 0 && used + h > avail(page)) { sizes.push(count); page += 1; used = 0; count = 0; }
     used += h; count += 1;
@@ -53,6 +56,33 @@ function measurePrintPages(container) {
   // Pages are filled in order; the signature block follows the grand total and simply continues on
   // the next page when it doesn't fit (moving rows to keep it company left half-empty pages).
   return sizes;
+}
+
+function DebtCards({ cards, className = '', pfirst = false }) {
+  return (
+    <div className={`rd-debt-cards ${className}`} {...(pfirst ? { 'data-pfirst': '' } : {})}>
+      <div className="rd-debt-cards-title">المديونية شهر بشهر</div>
+      <div className="rd-debt-cards-grid">
+        {cards.months.map(m => (
+          <div key={m.key} className="rd-debt-card rd-debt-card--month">
+            <span className="rd-debt-card-lbl">{m.label}</span>
+            <span className="rd-debt-card-val">{fmt(m.amount)}</span>
+            <span className="rd-debt-card-sub">{m.count} فاتورة · {m.pct.toFixed(1)}%</span>
+          </div>
+        ))}
+      </div>
+      <div className="rd-debt-cards-title">أعمار المديونية</div>
+      <div className="rd-debt-cards-grid">
+        {cards.buckets.map(b => (
+          <div key={b.key} className={`rd-debt-card rd-debt-card--${b.key}${b.amount ? '' : ' is-empty'}`}>
+            <span className="rd-debt-card-lbl">{b.label}</span>
+            <span className="rd-debt-card-val">{fmt(b.amount)}</span>
+            <span className="rd-debt-card-sub">{b.count} فاتورة · {b.pct.toFixed(1)}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 const STATUS_MAP = { paid: ['مسددة', 'paid'], partial: ['جزئي', 'partial'], unpaid: ['غير مسددة', 'unpaid'] };
@@ -375,7 +405,7 @@ export default function RepDebtPage() {
     if (sizes) setPrintPageSizes(prev => (prev && prev.join() === sizes.join() ? prev : sizes));
   }, []);
   useLayoutEffect(() => { if (activeTab === 'customers') remeasurePrint(); },
-    [activeTab, printItems, notes, ownerNotes, invNotes, invOwnerNotes, remeasurePrint]);
+    [activeTab, printItems, debtCards, notes, ownerNotes, invNotes, invOwnerNotes, remeasurePrint]);
   useEffect(() => {
     // Ctrl+P / the print button: re-measure synchronously (fonts may have loaded since).
     const onBefore = () => flushSync(remeasurePrint);
@@ -608,30 +638,11 @@ export default function RepDebtPage() {
             </div>
           </div>
 
-          {/* ── Debt by invoice month + by age bucket ── */}
+          {/* ── Debt by invoice month + by age bucket ──
+               Printed as-is on the invoices tab; on the customers tab the paginated print copy
+               carries its own copy (measured), so this one is hidden there. */}
           {invoices.length > 0 && (
-            <div className="rd-debt-cards rd-no-print">
-              <div className="rd-debt-cards-title">المديونية شهر بشهر</div>
-              <div className="rd-debt-cards-grid">
-                {debtCards.months.map(m => (
-                  <div key={m.key} className="rd-debt-card rd-debt-card--month">
-                    <span className="rd-debt-card-lbl">{m.label}</span>
-                    <span className="rd-debt-card-val">{fmt(m.amount)}</span>
-                    <span className="rd-debt-card-sub">{m.count} فاتورة · {m.pct.toFixed(1)}%</span>
-                  </div>
-                ))}
-              </div>
-              <div className="rd-debt-cards-title">أعمار المديونية</div>
-              <div className="rd-debt-cards-grid">
-                {debtCards.buckets.map(b => (
-                  <div key={b.key} className={`rd-debt-card rd-debt-card--${b.key}${b.amount ? '' : ' is-empty'}`}>
-                    <span className="rd-debt-card-lbl">{b.label}</span>
-                    <span className="rd-debt-card-val">{fmt(b.amount)}</span>
-                    <span className="rd-debt-card-sub">{b.count} فاتورة · {b.pct.toFixed(1)}%</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <DebtCards cards={debtCards} className={activeTab === 'customers' ? 'rd-no-print' : ''} />
           )}
 
           {/* ── Tabs ── */}
@@ -925,6 +936,7 @@ export default function RepDebtPage() {
             {/* ── Print-only: same rows split into A4 pages, each with its own total ── */}
             <div className="rd-print-pages" aria-hidden="true">
               <div className="rd-print-pages-inner" ref={printPagesRef}>
+                {invoices.length > 0 && <DebtCards cards={debtCards} className="rd-debt-cards--print" pfirst />}
                 {printChunks.map((chunk, pi) => {
                   const last = pi === printChunks.length - 1;
                   const custs = chunk.filter(x => x.t === 'c');

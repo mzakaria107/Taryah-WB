@@ -4164,3 +4164,11 @@ footer / matrix category — no `inherit`), `position: -webkit-sticky`, and `tra
 gets 44px left padding so the ⛶ button never covers a title. No WebKit in the sandbox — verified in
 Chromium only; if it ever recurs on iPhone, the next step is replacing sticky with a JS-synced
 duplicate first column.
+**Full-screen blank on iPhone (fix, same day)**: the overlay was the table's own wrapper made
+`position: fixed`; on iOS Safari it sat under the app navbar (ancestor stacking context) and drew blank.
+`FsWrap` now renders a SECOND copy of the table in a React portal on `<body>` (`.srp-fs-portal`,
+z-index 2147483000, safe-area padding, scroll reset to top-right on open); the in-page table stays as
+is. Fit zoom uses the visual-viewport width (a page wider than the phone must not inflate it), and in
+fit mode the frozen column is turned off (all columns are visible anyway). Expanded rows inside the
+full-screen copy start from their defaults. Chromium at 400px: portal is the top element, the table
+fits (zoom 0.36), first cell on screen.

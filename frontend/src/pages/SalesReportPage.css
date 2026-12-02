@@ -1369,11 +1369,20 @@
   color: #334155; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08); opacity: .85;
 }
 .srp-fs-btn:hover { opacity: 1; color: #0f766e; border-color: #0f766e; }
-.srp-fs-on {
-  position: fixed !important; inset: 0; z-index: 10000; margin: 0 !important; border-radius: 0 !important;
-  background: var(--color-surface, #fff); overflow: auto !important; padding: 0 4px 12px;
+.srp-fs-portal {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2147483000;
+  background: #fff; overflow: auto; direction: rtl;
+  padding: env(safe-area-inset-top) 4px calc(12px + env(safe-area-inset-bottom));
 }
-.srp-fs-on:fullscreen { width: 100vw; height: 100vh; }
+.srp-fs-portal:fullscreen { width: 100vw; height: 100vh; }
+.srp-fs-body { padding-top: 4px; }
+.srp-fs-body .srp-table { width: auto; }
+/* Fit mode: every column is visible, so no frozen column (and no extra layers for Safari to drop). */
+.srp-fs-fit .srp-table--frozen th:first-child,
+.srp-fs-fit .srp-table--frozen td:first-child { position: static; transform: none; box-shadow: none; }
+.srp-fs-portal .srp-table--frozen th:first-child,
+.srp-fs-portal .srp-table--frozen td:first-child { min-width: 0; max-width: none; white-space: nowrap; }
+.srp-fs-portal .srp-fs-btn { display: none; }
 .srp-fs-bar {
   position: sticky; top: 0; right: 0; z-index: 6; display: flex; align-items: center; gap: 8px;
   padding: 8px 6px; background: var(--color-surface, #fff); border-bottom: 1px solid var(--color-border, #e2e8f0);

@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect, useLayoutEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { createPortal } from 'react-dom';
 import * as XLSX from 'xlsx';
 import {
   RefreshCw, ChevronDown, ChevronLeft, Printer,
@@ -106,63 +107,75 @@ function RetCells({ items, cls = '' }) {
    table is zoomed to fit the screen width so every column shows; «حجم طبيعي» switches back to
    1:1 with horizontal scroll. Esc / ✕ / leaving browser full-screen closes it. */
 function FsWrap({ className = '', title = '', children }) {
-  const ref = useRef(null);
+  // Full-screen copy is rendered in a PORTAL on <body>: inside the page it sat under the app navbar
+  // (an ancestor stacking context) and iOS Safari drew it blank. In the portal it is above everything.
+  const [box, setBox] = useState(null);           // the full-screen container (portal) when open
   const [fs, setFs] = useState(false);
   const [fit, setFit] = useState(true);
   const applyZoom = useCallback(() => {
-    const box = ref.current; const tbl = box?.querySelector('table');
+    const tbl = box?.querySelector('table');
     if (!tbl) return;
     tbl.style.zoom = '';
     if (!fs || !fit) return;
-    const natural = tbl.scrollWidth, avail = box.clientWidth - 8;
+    // Visible width = the visual viewport (a page wider than the phone must not inflate it).
+    const natural = tbl.scrollWidth;
+    const avail = Math.min(box.clientWidth, window.visualViewport?.width || window.innerWidth) - 10;
     if (natural > avail) tbl.style.zoom = String(Math.max(0.3, avail / natural));
-  }, [fs, fit]);
-  useLayoutEffect(() => { applyZoom(); }, [applyZoom, children]);
+  }, [box, fs, fit]);
+  useLayoutEffect(() => { applyZoom(); if (box) { box.scrollTop = 0; box.scrollLeft = 0; } }, [applyZoom, box]);
   useEffect(() => {
     if (!fs) return undefined;
     const onResize = () => applyZoom();
     const onKey = e => { if (e.key === 'Escape') close(); };
-    const onFsChange = () => { if (!document.fullscreenElement) setFs(false); };
+    const onFsChange = () => { if (!document.fullscreenElement && !document.webkitFullscreenElement) setFs(false); };
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
     window.addEventListener('keydown', onKey);
     document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
     document.body.classList.add('srp-fs-lock');
     return () => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onResize);
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
       document.body.classList.remove('srp-fs-lock');
     };
   }, [fs, applyZoom]); // eslint-disable-line react-hooks/exhaustive-deps
-  const open = () => {
-    setFs(true); setFit(true);
-    const el = ref.current;
+  // Ask the browser for real full-screen once the portal exists (Android / desktop; iPhone: overlay only).
+  useEffect(() => {
+    if (!fs || !box) return;
     try {
-      const p = el?.requestFullscreen?.() || el?.webkitRequestFullscreen?.();
+      const p = box.requestFullscreen?.() || box.webkitRequestFullscreen?.();
       if (p && p.then) p.then(() => window.screen?.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
     } catch { /* overlay only */ }
-  };
+  }, [fs, box]);
+  const open = () => { setFit(true); setFs(true); };
   function close() {
-    try { if (document.fullscreenElement) document.exitFullscreen(); } catch { /* ignore */ }
-    setFs(false);
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (document.webkitFullscreenElement) document.webkitExitFullscreen();
+    } catch { /* ignore */ }
+    setFs(false); setBox(null);
   }
   return (
     <div className="srp-fs-outer">
       <button type="button" className="srp-fs-btn srp-no-print" onClick={open} title="عرض الجدول بملء الشاشة" aria-label="ملء الشاشة">
         <Maximize2 size={15} />
       </button>
-      <div ref={ref} className={`${className}${fs ? ' srp-fs-on' : ''}`}>
-        {fs && (
+      <div className={className}>{children}</div>
+      {fs && createPortal(
+        <div ref={setBox} className={`srp-fs-portal${fit ? ' srp-fs-fit' : ''}`} dir="rtl" role="dialog" aria-label={title}>
           <div className="srp-fs-bar">
             <span className="srp-fs-title">{title}</span>
             <button type="button" onClick={() => setFit(v => !v)}>{fit ? 'حجم طبيعي' : 'ملاءمة للشاشة'}</button>
             <button type="button" className="srp-fs-close" onClick={close} aria-label="إغلاق"><Minimize2 size={15} /> إغلاق</button>
           </div>
-        )}
-        {children}
-      </div>
+          <div className="srp-fs-body">{children}</div>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

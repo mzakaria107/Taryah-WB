@@ -143,7 +143,10 @@ function normalizeRow(raw) {
   const cust  = (findKey('Customer/Project: External Id', 'External Id', 'External ID',
                          'رقم العميل', 'كود العميل') ?? '').toString().replace(/^=/, '').trim();
 
-  return { qty, total, location: loc, itemType: itype, itemName: iname, salesRep: rep, date, txn, cust };
+  // Customer/Project: Company Name — the customer's name (shown with the External Id).
+  const custName = (findKey('Customer/Project: Company Name', 'Company Name', 'اسم العميل') ?? '').toString().trim();
+
+  return { qty, total, location: loc, itemType: itype, itemName: iname, salesRep: rep, date, txn, cust, custName };
 }
 
 /* ── Build hierarchical structure ──────────────────────────── */
@@ -174,6 +177,7 @@ function buildHierarchy(rawRows) {
       date:     r.date || null,
       txn:      r.txn || null,
       cust:     r.cust || null,
+      custName: r.custName || null,
     });
   }
 

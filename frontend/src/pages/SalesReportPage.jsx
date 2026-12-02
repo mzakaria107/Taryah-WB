@@ -92,14 +92,14 @@ const custCount = items => { const s = uniqueIds(items, 'cust', 'custs'); return
 const fmtInv = n => (n == null ? '—' : Number(n).toLocaleString('en-US'));
 
 /* ── Item row ────────────────────────────────────────────────── */
-function ItemRow({ item }) {
+function ItemRow({ item, nested = false }) {
   const isReturn = item.qty < 0 || item.total < 0;
   const avg = item.qty !== 0
     ? Math.abs(item.avgPrice != null ? item.avgPrice : item.total / item.qty)
     : null;
   return (
     <tr className={`srp-item-row${isReturn ? ' srp-return' : ''}`}>
-      <td className="srp-td srp-td-item">
+      <td className={`srp-td srp-td-item${nested ? ' srp-td-item--nested' : ''}`}>
         <span className="srp-item-dot" style={{ background: typeColor(item.itemType) }} />
         {isReturn && <span className="srp-return-badge">↩ مرتجع</span>}
         {item.itemName}
@@ -141,10 +141,51 @@ function mergeItems(items) {
   return [...map.values()].sort((a, b) => b.qty - a.qty);
 }
 
+/* ── Group a rep's lines by customer (Customer/Project: External Id + Company Name) ── */
+function groupByCustomer(items) {
+  const map = new Map();
+  for (const it of items) {
+    const key = it.cust || '—';
+    let g = map.get(key);
+    if (!g) { g = { key, code: it.cust || '', name: it.custName || '', lines: [], qty: 0, total: 0 }; map.set(key, g); }
+    if (!g.name && it.custName) g.name = it.custName;
+    g.lines.push(it); g.qty += it.qty; g.total += it.total;
+  }
+  return [...map.values()].sort((a, b) => b.total - a.total);
+}
+const custLabel = c => (c.code ? `${c.name || 'بدون اسم'} (${c.code})` : (c.name || 'عميل غير محدد'));
+
+/* ── Customer block (between rep and items) ─────────────────── */
+function CustomerBlock({ cust }) {
+  const [open, setOpen] = useState(false);
+  const items = useMemo(() => mergeItems(cust.lines), [cust.lines]);
+  return (
+    <>
+      <tr className="srp-cust-row" onClick={() => setOpen(v => !v)}>
+        <td className="srp-td srp-td-cust" colSpan={2}>
+          <span className="srp-toggle-btn">{open ? <ChevronDown size={12}/> : <ChevronLeft size={12}/>}</span>
+          {custLabel(cust)}
+          <span className="srp-rep-items-count">{items.length} صنف</span>
+        </td>
+        <td className="srp-td srp-td-num srp-cust-num"><NetVal n={cust.qty} isQty /></td>
+        <td className="srp-td srp-td-num srp-cust-num srp-td-total"><NetVal n={cust.total} /></td>
+        <td className="srp-td srp-td-num srp-td-inv srp-cust-num">{fmtInv(invCount(cust.lines))}</td>
+        <td className="srp-td srp-td-num srp-td-inv srp-cust-num">{fmtInv(custCount(cust.lines))}</td>
+        <td className="srp-td srp-td-num srp-td-avg srp-cust-num">
+          {cust.qty !== 0 ? fmtC(Math.abs(cust.total / cust.qty)) : '—'}
+        </td>
+      </tr>
+      {open && items.map(item => <ItemRow key={`${item.itemName}|${item.itemType || ''}`} item={item} nested />)}
+    </>
+  );
+}
+
 /* ── Rep block ───────────────────────────────────────────────── */
 function RepBlock({ rep, defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen);
   const items = useMemo(() => mergeItems(rep.items), [rep.items]);
+  // Customer level only when the feed carries the customer columns; otherwise items directly.
+  const customers = useMemo(() => (rep.items.some(i => i.cust || i.custName) ? groupByCustomer(rep.items) : null), [rep.items]);
   return (
     <>
       <tr className="srp-rep-row" onClick={() => setOpen(v => !v)}>
@@ -152,7 +193,7 @@ function RepBlock({ rep, defaultOpen = false }) {
           <span className="srp-toggle-btn">{open ? <ChevronDown size={13}/> : <ChevronLeft size={13}/>}</span>
           <span className="srp-rep-avatar">{rep.repName.charAt(0)}</span>
           {rep.repName}
-          <span className="srp-rep-items-count">{items.length} صنف</span>
+          <span className="srp-rep-items-count">{customers ? `${customers.length} عميل · ` : ''}{items.length} صنف</span>
         </td>
         <td className="srp-td srp-td-num srp-rep-num"><NetVal n={rep.qty} isQty /></td>
         <td className="srp-td srp-td-num srp-rep-num srp-td-total"><NetVal n={rep.total} /></td>
@@ -162,7 +203,9 @@ function RepBlock({ rep, defaultOpen = false }) {
           {rep.qty !== 0 ? fmtC(Math.abs(rep.avgPrice ?? 0)) : '—'}
         </td>
       </tr>
-      {open && items.map(item => <ItemRow key={`${item.itemName}|${item.itemType || ''}`} item={item} />)}
+      {open && (customers
+        ? customers.map(c => <CustomerBlock key={c.key} cust={c} />)
+        : items.map(item => <ItemRow key={`${item.itemName}|${item.itemType || ''}`} item={item} />))}
     </>
   );
 }
@@ -664,13 +707,15 @@ function SalesContent({ period }) {
       const rows = [];
       regions.forEach(region => {
         region.reps.forEach(rep => {
-          mergeItems(rep.items).forEach(item => {
+          const hasCust = rep.items.some(i => i.cust || i.custName);
+          (hasCust ? groupByCustomer(rep.items) : [{ lines: rep.items }]).forEach(c => mergeItems(c.lines).forEach(item => {
             const avg = item.qty !== 0
               ? Math.abs(item.avgPrice != null ? item.avgPrice : item.total / item.qty)
               : null;
             rows.push({
               'المنطقة':         region.regionName,
               'المندوب':         rep.repName,
+              ...(hasCust ? { 'رقم العميل': c.code || '', 'اسم العميل': c.name || '' } : {}),
               'الصنف':           item.itemName,
               'النوع':           item.itemType || '',
               'الكمية':          item.qty,
@@ -679,7 +724,7 @@ function SalesContent({ period }) {
               'عدد العملاء / الزيارات': item.custs ? item.custs.size : '',
               'متوسط السعر':     avg != null ? +avg.toFixed(2) : '',
             });
-          });
+          }));
         });
       });
       const ws = XLSX.utils.json_to_sheet(rows);
@@ -1237,7 +1282,7 @@ function SalesContent({ period }) {
           <table className="srp-table">
             <thead>
               <tr className="srp-thead-row">
-                <th className="srp-th srp-th-name">المنطقة / المندوب / الصنف</th>
+                <th className="srp-th srp-th-name">المنطقة / المندوب / العميل / الصنف</th>
                 <th className="srp-th srp-th-type">النوع</th>
                 <th className="srp-th srp-th-num">الكمية</th>
                 <th className="srp-th srp-th-num srp-th-total">الإجمالي (ر.س)</th>

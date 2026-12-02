@@ -4082,3 +4082,8 @@ The sandbox can't reach NetSuite (proxy 403); tested on a synthetic HTML table (
 to External Id / رقم العميل / كود العميل); unique customers per region / rep / item (`custs` Set) /
 footer / KPI card / Excel, same rule — a customer with return lines only isn't counted. `kpi.hasCust`;
 no column → «—».
+**Customer level (same day)**: rep → **customer** → item. `custName` = **Customer/Project: Company Name**;
+`groupByCustomer()` groups a rep's lines by `cust` (External Id) and the row reads «الاسم (الرقم)», with
+qty / value / invoices / customers / ASP; items under it are merged per customer. Only shown when the
+feed carries the customer columns (else items sit directly under the rep, as before). Excel gains
+«رقم العميل» / «اسم العميل» and is one row per rep × customer × item. Checked headless with mocked data.

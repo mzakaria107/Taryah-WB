@@ -1246,3 +1246,11 @@
 /* ── Unique invoice count column ── */
 .srp-th-inv { color: #4f46e5; white-space: nowrap; }
 .srp-td-inv { color: #3730a3; font-size: 0.82rem; font-family: var(--font-en); }
+
+/* ── Customer level (rep → customer → item) ── */
+.srp-cust-row { background: #fcfcfd; cursor: pointer; user-select: none; }
+.srp-cust-row:hover { background: #eef2ff; }
+.srp-td-cust { padding-right: 44px !important; font-weight: 600; color: #334155; font-size: 0.84rem; }
+.srp-cust-num { font-weight: 600; color: #334155; }
+.srp-td-item.srp-td-item--nested { padding-right: 64px !important; }
+@media print { .srp-cust-row { break-inside: avoid; } }

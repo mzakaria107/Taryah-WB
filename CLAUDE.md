@@ -4116,4 +4116,4 @@ when no split is available (cr=580 failed).
 Unit-tested on synthetic tables; the real cr=580 layout (its Transaction ID column name/format) could
 not be inspected from the sandbox — if `matched_lines` stays 0 while bad returns exist, compare the
 two reports' Transaction ID formats first.
-
+«متوسط المبيعات / مندوب» card (sales report, 2 Dec 2026): net quantity ÷ reps as the big figure, value ÷ reps as the sub line.

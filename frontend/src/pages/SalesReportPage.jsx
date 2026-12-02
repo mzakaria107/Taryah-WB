@@ -1308,7 +1308,8 @@ function SalesContent({ period }) {
             value={`${fmtKpi(kpi.totalReturns)} ر.س`} color="#dc2626" loading={isLoading} />
         )}
         <KpiCard icon={<Award size={20}/>} label="متوسط المبيعات / مندوب"
-          value={kpi.repsCount ? `${fmtKpi((kpi.totalRevenue||0) / kpi.repsCount)} ر.س` : '—'}
+          value={kpi.repsCount ? `${fmtKpi((kpi.totalQty||0) / kpi.repsCount)} قطعة` : '—'}
+          sub={kpi.repsCount ? `القيمة: ${fmtKpi((kpi.totalRevenue||0) / kpi.repsCount)} ر.س` : undefined}
           color="#d97706" loading={isLoading} />
       </div>
 

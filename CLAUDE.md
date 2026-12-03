@@ -4172,3 +4172,11 @@ is. Fit zoom uses the visual-viewport width (a page wider than the phone must no
 fit mode the frozen column is turned off (all columns are visible anyway). Expanded rows inside the
 full-screen copy start from their defaults. Chromium at 400px: portal is the top element, the table
 fits (zoom 0.36), first cell on screen.
+**Frozen column — sticky REMOVED (3 Dec 2026)**: even with the layer/background fixes the first column
+stayed blank on iPhone, header included — iOS Safari mis-positions `position: sticky` cells of an RTL
+table inside a horizontal scroller (they land outside the visible area). Now no sticky at all: FsWrap's
+`onScroll` writes the container's `scrollLeft` into `--frz-x`, and `.srp-table--frozen` first cells are
+`position: relative; transform: translate3d(var(--frz-x), 0, 0)` with opaque per-row backgrounds — the
+same formula pins the column in RTL (scrollLeft ≤ 0) and LTR. Print / full-screen fit reset the
+transform. Chromium at 400px: column stays at the same x after scrolling to the far left and is the
+top element at its centre. Not testable on WebKit here.

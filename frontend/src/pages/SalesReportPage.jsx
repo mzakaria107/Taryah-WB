@@ -152,6 +152,9 @@ function FsWrap({ className = '', title = '', children }) {
     } catch { /* overlay only */ }
   }, [fs, box]);
   const open = () => { setFit(true); setFs(true); };
+  // Frozen first column without CSS sticky (Safari mis-places sticky cells in RTL tables): the cells
+  // are shifted by the container's scrollLeft, so they stay on the right edge in every browser.
+  const onFrzScroll = e => { e.currentTarget.style.setProperty('--frz-x', `${e.currentTarget.scrollLeft}px`); };
   function close() {
     try {
       if (document.fullscreenElement) document.exitFullscreen();
@@ -164,9 +167,9 @@ function FsWrap({ className = '', title = '', children }) {
       <button type="button" className="srp-fs-btn srp-no-print" onClick={open} title="عرض الجدول بملء الشاشة" aria-label="ملء الشاشة">
         <Maximize2 size={15} />
       </button>
-      <div className={className}>{children}</div>
+      <div className={className} onScroll={onFrzScroll}>{children}</div>
       {fs && createPortal(
-        <div ref={setBox} className={`srp-fs-portal${fit ? ' srp-fs-fit' : ''}`} dir="rtl" role="dialog" aria-label={title}>
+        <div ref={setBox} className={`srp-fs-portal${fit ? ' srp-fs-fit' : ''}`} dir="rtl" role="dialog" aria-label={title} onScroll={onFrzScroll}>
           <div className="srp-fs-bar">
             <span className="srp-fs-title">{title}</span>
             <button type="button" onClick={() => setFit(v => !v)}>{fit ? 'حجم طبيعي' : 'ملاءمة للشاشة'}</button>

@@ -1333,10 +1333,12 @@
    and the sticky cell promoted to its own compositing layer (translateZ). */
 .srp-table--frozen th:first-child,
 .srp-table--frozen td:first-child {
-  position: -webkit-sticky; position: sticky; right: 0; z-index: 2;
+  /* NOT position: sticky — iOS Safari places sticky cells of an RTL table outside the visible area
+     (the whole column showed blank). FsWrap's scroll handler writes the container's scrollLeft into
+     --frz-x and the cells are translated by it, which pins them to the right edge everywhere. */
+  position: relative; z-index: 2;
   background-color: #fff;
-  -webkit-transform: translateZ(0); transform: translateZ(0);
-  -webkit-backface-visibility: hidden; backface-visibility: hidden;
+  -webkit-transform: translate3d(var(--frz-x, 0px), 0, 0); transform: translate3d(var(--frz-x, 0px), 0, 0);
   box-shadow: -6px 0 6px -6px rgba(15, 23, 42, .25);
 }
 .srp-table--frozen tr.srp-region-row > td:first-child { background-color: #f0f7ff; }
@@ -1348,7 +1350,7 @@
 .srp-table--frozen tr.srp-item-row.srp-return > td:first-child { background-color: #fff5f5; }
 .srp-table--frozen tr.srp-tfoot-row > td:first-child { background-color: #f8fafc; }
 .srp-table--frozen tr.srp-im-cat-row > td:first-child { background-color: color-mix(in srgb, var(--cat-color, #64748b) 10%, #fff); }
-.srp-table--frozen thead th:first-child { z-index: 3; background: #f8fafc; }
+.srp-table--frozen thead th:first-child { z-index: 3; background-color: #f8fafc; }
 .srp-region-type { border-bottom: 1px solid #bfdbfe; }
 @media (max-width: 760px) {
   .srp-table--frozen th:first-child,
@@ -1357,7 +1359,7 @@
 }
 @media print {
   .srp-table-wrap { overflow: visible; }
-  .srp-table--frozen th:first-child, .srp-table--frozen td:first-child { position: static; box-shadow: none; }
+  .srp-table--frozen th:first-child, .srp-table--frozen td:first-child { position: static; box-shadow: none; transform: none !important; }
 }
 
 /* ── Full-screen table (FsWrap) ── */
@@ -1379,7 +1381,7 @@
 .srp-fs-body .srp-table { width: auto; }
 /* Fit mode: every column is visible, so no frozen column (and no extra layers for Safari to drop). */
 .srp-fs-fit .srp-table--frozen th:first-child,
-.srp-fs-fit .srp-table--frozen td:first-child { position: static; transform: none; box-shadow: none; }
+.srp-fs-fit .srp-table--frozen td:first-child { position: static; transform: none !important; box-shadow: none; }
 .srp-fs-portal .srp-table--frozen th:first-child,
 .srp-fs-portal .srp-table--frozen td:first-child { min-width: 0; max-width: none; white-space: nowrap; }
 .srp-fs-portal .srp-fs-btn { display: none; }

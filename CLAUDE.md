@@ -4225,3 +4225,7 @@ charts and tables, Carrefour and zero-rep toggles, Excel and detailed print; rep
 backend VALID_PAGES) — no page_permissions rows exist yet, so the frontend defaults apply until a level
 is changed on the Permissions page (which then inserts the row). The /summary APIs only need a login.
 Without `debtOnly` the Summary page renders exactly as before.
+Trimmed the same day: on the debtOnly page the period badge, the four KPI rows (customers / sales /
+collections / ASP) and the per-region ASP card are not rendered, nor the «إجمالي الديون القائمة» card —
+the page starts at «المديونية حسب المنطقة» (its table footer carries the total) and the Carrefour toggle
+moved into that card's title.

@@ -498,6 +498,8 @@ export default function SummaryPage({ debtOnly = false }) {
 
       {data && !isLoading && (
         <>
+          {/* debtOnly page: no period badge / KPI rows / ASP card — it starts at «المديونية حسب المنطقة». */}
+          {!debtOnly && (<>
           {/* ── Period badge ────────────────────────────── */}
           <div className="sm-period-badge">
             {(filterFrom || filterTo) ? (
@@ -689,6 +691,7 @@ export default function SummaryPage({ debtOnly = false }) {
               </tbody>
             </table>
           </div>
+          </>)}
 
           {/* ── Tabs ─────────────────────────────────────── */}
           {!debtOnly && <div className="sm-tabs sm-no-print">
@@ -923,8 +926,8 @@ export default function SummaryPage({ debtOnly = false }) {
           ══════════════════════════════════════════════ */}
           {activeTab === 'debt' && (
             <div className="sm-tab-content">
-              {/* Summary card */}
-              <div className="sm-debt-summary">
+              {/* Summary card (not on the debtOnly page — its total is the region table's footer) */}
+              {!debtOnly && <div className="sm-debt-summary">
                 <div className="sm-debt-summary__total">
                   <span className="sm-debt-summary__label">
                     إجمالي الديون القائمة
@@ -945,13 +948,28 @@ export default function SummaryPage({ debtOnly = false }) {
                 >
                   {excludeCarrefour ? '✅ مديونية كارفور مستبعدة' : '🚫 استبعاد مديونية كارفور'}
                 </button>
-              </div>
+              </div>}
 
               <div className="sm-debt-grid">
                 {/* By region */}
                 <div>
                   <div className="sm-chart-card">
-                    <div className="sm-chart-card__title">المديونية حسب المنطقة</div>
+                    {debtOnly ? (
+                      <div className="sm-chart-card__title sm-chart-card__title--row">
+                        <span>المديونية حسب المنطقة</span>
+                        <div className="sm-chart-card__title-actions">
+                          <button
+                            type="button"
+                            className={`sm-carrefour-toggle${excludeCarrefour ? ' sm-carrefour-toggle--active' : ''}`}
+                            onClick={() => setExcludeCarrefour(v => !v)}
+                          >
+                            {excludeCarrefour ? '✅ مديونية كارفور مستبعدة' : '🚫 استبعاد مديونية كارفور'}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="sm-chart-card__title">المديونية حسب المنطقة</div>
+                    )}
                     <BarChart
                       rows={debt?.by_region || []}
                       valueKey="total_balance"

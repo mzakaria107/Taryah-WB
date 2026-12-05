@@ -16,8 +16,26 @@ const fmt = (n) =>
   n == null ? '—'
   : Number(n).toLocaleString('en-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtInt  = (n) => Math.round(Number(n || 0)).toLocaleString('en-SA');
-const fmtDate = (d) => d ? String(d).split('T')[0] : '—';
-const ageDays = d => (d ? Math.max(0, Math.floor((Date.now() - new Date(String(d).split('T')[0])) / 86400000)) : null);
+/* Calendar day of a DATE value. The API serialises a DATE as the server's LOCAL midnight in UTC
+   ("2026-12-01" → "2026-11-30T21:00:00.000Z" at UTC+3), so cutting the string at 'T' gave the
+   PREVIOUS day — invoices of the 1st landed in the previous month's card. Read it back in local time. */
+const dayOf = (d) => {
+  if (!d) return null;
+  const s = String(d);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const t = new Date(s);
+  if (Number.isNaN(t.getTime())) return s.slice(0, 10);
+  const p = n => String(n).padStart(2, '0');
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`;
+};
+const fmtDate = (d) => dayOf(d) || '—';
+const ageDays = d => {
+  const day = dayOf(d);
+  if (!day) return null;
+  const [y, m, dd] = day.split('-').map(Number);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return Math.max(0, Math.round((today - new Date(y, m - 1, dd)) / 86400000));
+};
 const fmtNoteStamp = iso => iso
   ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '')
   : '';
@@ -270,7 +288,7 @@ export default function RepDebtPage() {
     const buckets = AGE_BUCKETS.map(b => ({ ...b, amount: 0, count: 0 }));
     invoices.forEach(inv => {
       const bal = Number(inv.balance || 0);
-      const iso = inv.invoice_date ? String(inv.invoice_date).slice(0, 7) : 'none';
+      const iso = inv.invoice_date ? dayOf(inv.invoice_date).slice(0, 7) : 'none';
       const m = months.get(iso) || { key: iso, amount: 0, count: 0 };
       m.amount += bal; m.count += 1; months.set(iso, m);
       const age = ageDays(inv.invoice_date);

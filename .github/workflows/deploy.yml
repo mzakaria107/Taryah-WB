@@ -47,6 +47,47 @@ jobs:
           & $pm2 restart taryah-backend
           & $pm2 save
 
+      - name: Recover from an orphaned backend process
+        # On Windows a `pm2 restart` can leave the OLD fork alive holding the port; the new process then
+        # dies with EADDRINUSE in a loop while the orphan keeps serving the PREVIOUS code (see CLAUDE.md,
+        # "Orphaned PM2 fork"). Detect it (listener PID != pm2 PID while the restart counter climbs) and
+        # apply the documented recovery: stop, kill ONLY that pm2 fork, start, save, reset the counter.
+        continue-on-error: true
+        run: |
+          $env:PM2_HOME = "C:\Users\Administrator\.pm2"
+          $pm2 = "C:\Users\Administrator\AppData\Roaming\npm\pm2.cmd"
+          $port = 3005
+          $envLine = Get-Content C:\apps\Taryah-WB\backend\.env -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*PORT\s*=' } | Select-Object -First 1
+          if ($envLine) { $port = [int](($envLine -split '=', 2)[1].Trim()) }
+          function Get-Backend { try { ((& $pm2 jlist) | ConvertFrom-Json) | Where-Object { $_.name -eq 'taryah-backend' } } catch { $null } }
+          Start-Sleep -Seconds 6
+          $a = Get-Backend
+          Start-Sleep -Seconds 12
+          $b = Get-Backend
+          $listen = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+          $r1 = $a.pm2_env.restart_time; $r2 = $b.pm2_env.restart_time
+          Write-Host "port=$port listenerPid=$($listen.OwningProcess) pm2Pid=$($b.pid) restarts $r1 -> $r2 status=$($b.pm2_env.status)"
+          if ($listen -and $b -and ($listen.OwningProcess -ne $b.pid) -and ($r2 -gt $r1)) {
+            $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($listen.OwningProcess)"
+            Write-Host "Listener process: $($p.Name)"
+            if ($p.Name -eq 'node.exe' -and $p.CommandLine -match 'ProcessContainerFork') {
+              & $pm2 stop taryah-backend
+              Stop-Process -Id $listen.OwningProcess -Force
+              Start-Sleep -Seconds 3
+              & $pm2 start taryah-backend
+              & $pm2 save
+              & $pm2 reset taryah-backend
+              Start-Sleep -Seconds 8
+              $c = Get-Backend
+              $l2 = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+              Write-Host "::warning title=orphan::Killed orphaned backend PID $($listen.OwningProcess) on port $port; now listener=$($l2.OwningProcess) pm2Pid=$($c.pid)"
+            } else {
+              Write-Host "::warning title=orphan::Port $port is held by a process that is not a pm2 fork - left untouched"
+            }
+          } else {
+            Write-Host "Backend OK (listener is the pm2 process or counter flat)"
+          }
+
       - name: Report migration failures
         continue-on-error: true
         run: |

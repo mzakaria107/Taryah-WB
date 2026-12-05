@@ -4202,3 +4202,15 @@ the base day only has as a total show «ضمن مقارنة سنة YYYY» and a 
 the overall total and the daily table are exact either way. Note the aging snapshot's row set is
 «unpaid/partial or balance < 0» vs the page's «balance <> 0» — they differ only by paid invoices with a
 positive leftover (rare).
+**5 Dec — prod ran stale code (orphaned PM2 fork) + live date off-by-one**: after the 09:40 deploy the
+old fork kept port 3005 and the replacement crash-looped (restart counter 303 → 556 in 7 min, status
+«stopped» in the 09:40 log) while the orphan served the 09:40 code — so the 2 Dec back-fill never ran.
+`deploy.yml` gained «Recover from an orphaned backend process»: after the restart it samples pm2 twice
+(12 s apart) and the port's listener (port read from backend/.env, default 3005); if the listener PID ≠
+pm2's PID and the counter climbs, and the listener is a `node.exe … ProcessContainerFork` (a pm2 fork),
+it runs the documented recovery (stop → kill that PID → start → save → reset) and prints a ::warning.
+Anything else on the port is left untouched. `continue-on-error`, so it never blocks a deploy.
+Separately, RepDebtPage read DATE values by cutting the JSON string at 'T' — the API serialises a DATE
+as local midnight in UTC, i.e. the previous day — so invoices of the 1st showed under the previous
+month (the screenshot's Nov +52,029 / Dec −52,029 against the ::text snapshot). `dayOf()` now reads the
+value in local time for the month cards, the age and the displayed dates.

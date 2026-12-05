@@ -145,7 +145,10 @@ function SmMultiSelect({ options, selected, onChange, allLabel, unit }) {
   );
 }
 
-export default function SummaryPage() {
+/* `debtOnly`: the «المديونية تفصيلي بالمندوب» page (/debt-by-rep) — the same page, same filters and
+   the same debt tab (charts, tables, Excel, detailed print), opened on that tab with no other tabs. */
+export default function SummaryPage({ debtOnly = false }) {
+  const pageTitle = debtOnly ? 'المديونية تفصيلي بالمندوب' : 'الملخص العام';
   const navigate = useNavigate();
   /* ── Filter state ─────────────────────────────────────── */
   const [year,         setYear]         = useState(currentYear);
@@ -156,7 +159,7 @@ export default function SummaryPage() {
   const [categoryName, setCategoryName] = useState([]); // item categories to keep; [] = all
   const [filterFrom,   setFilterFrom]   = useState('');
   const [filterTo,     setFilterTo]     = useState('');
-  const [activeTab,  setActiveTab]  = useState('overview'); // overview | regions | reps | debt
+  const [activeTab,  setActiveTab]  = useState(debtOnly ? 'debt' : 'overview'); // overview | regions | reps | debt
   const [excludeCarrefour, setExcludeCarrefour] = useState(false);
   const [excludeZeroReps, setExcludeZeroReps] = useState(false);
 
@@ -360,7 +363,7 @@ export default function SummaryPage() {
   /* ── Print ────────────────────────────────────────────── */
   function handlePrint() {
     const prev = document.title;
-    document.title = `الملخص العام - ${monthName} ${year}`;
+    document.title = `${pageTitle} - ${monthName} ${year}`;
     window.print();
     window.onafterprint = () => { document.title = prev; };
   }
@@ -375,7 +378,7 @@ export default function SummaryPage() {
     <div className="sm-page">
       {/* ── Print Header ─────────────────────────────────── */}
       <div className="sm-print-header">
-        <div className="sm-print-title">الملخص العام — {monthName} {year}</div>
+        <div className="sm-print-title">{pageTitle} — {monthName} {year}</div>
         <div className="sm-print-sub">
           {branchName ? `المنطقة: ${branchName}` : 'جميع المناطق'}
           {repName ? ` · المندوب: ${repName}` : ''}
@@ -385,8 +388,8 @@ export default function SummaryPage() {
       {/* ── Page header ──────────────────────────────────── */}
       <div className="sm-header sm-no-print">
         <div className="sm-header__title">
-          <span className="sm-header__icon">📊</span>
-          الملخص العام
+          <span className="sm-header__icon">{debtOnly ? '💳' : '📊'}</span>
+          {pageTitle}
         </div>
         <div className="sm-header__actions">
           <button className="sm-btn sm-btn--outline" onClick={handlePrint}>🖨️ طباعة</button>
@@ -688,7 +691,7 @@ export default function SummaryPage() {
           </div>
 
           {/* ── Tabs ─────────────────────────────────────── */}
-          <div className="sm-tabs sm-no-print">
+          {!debtOnly && <div className="sm-tabs sm-no-print">
             {[
               ['overview',  'نظرة عامة'],
               ['regions',   'المناطق'],
@@ -703,7 +706,7 @@ export default function SummaryPage() {
                 {l}
               </button>
             ))}
-          </div>
+          </div>}
 
           {/* ══════════════════════════════════════════════
               TAB: Overview — mini charts side by side

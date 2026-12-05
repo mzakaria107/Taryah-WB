@@ -8,7 +8,7 @@ import {
   LayoutDashboard, FileText, MessageSquare, Upload, Users, UserSearch,
   ClipboardList, Thermometer, Package, Warehouse, ShieldCheck, TrendingUp,
   Mail, BarChart2, Contact, PieChart, Store, Wallet, ClockArrowUp, CalendarRange,
-  UserCog, Activity, Layers, Target, Tag, ClipboardCheck, Boxes, SearchCheck, Truck,
+  UserCog, Activity, Layers, Target, Tag, ClipboardCheck, Boxes, SearchCheck, Truck, CreditCard,
 } from 'lucide-react';
 
 /** Master list — order here is the fallback default.
@@ -30,6 +30,7 @@ export const ALL_NAV = [
   { to: '/sales-report',   pageKey: 'sales_report',   label: 'صفحة المبيعات',   labelShort: 'المبيعات',   labelEn: 'Sales Report',          labelShortEn: 'Sales',       icon: s => <BarChart2       size={s}/> },
   { to: '/coverage',       pageKey: 'coverage',        label: 'تغطية المناديب',   labelShort: 'التغطية',    labelEn: 'Rep Coverage',          labelShortEn: 'Coverage',    icon: s => <Contact         size={s}/> },
   { to: '/summary',        pageKey: 'summary',         label: 'الملخص العام',     labelShort: 'الملخص',     labelEn: 'General Summary',       labelShortEn: 'Summary',     icon: s => <PieChart        size={s}/> },
+  { to: '/debt-by-rep',    pageKey: 'debt_by_rep',     label: 'المديونية تفصيلي بالمندوب', labelShort: 'مديونية المناديب', labelEn: 'Debt by Rep (Detailed)', labelShortEn: 'Rep Debt', icon: s => <CreditCard size={s}/> },
   { to: '/hypermarkets',          pageKey: 'hypermarkets',           label: 'Hypermarkets',         labelShort: 'Hyper',       labelEn: 'Hypermarkets',          labelShortEn: 'Hyper',       icon: s => <Store           size={s}/> },
   { to: '/category-performance',  pageKey: 'category_performance',   label: 'أداء فئات العملاء',    labelShort: 'أداء الفئات', labelEn: 'Category Performance',  labelShortEn: 'Categories',  icon: s => <Layers          size={s}/> },
   { to: '/region-performance',    pageKey: 'region_performance',     label: 'تقييم وتخطيط المناطق', labelShort: 'تخطيط المناطق', labelEn: 'Region Planning',     labelShortEn: 'Planning',    icon: s => <Target          size={s}/> },

@@ -4215,3 +4215,13 @@ Separately, RepDebtPage read DATE values by cutting the JSON string at 'T' — t
 as local midnight in UTC, i.e. the previous day — so invoices of the 1st showed under the previous
 month (the screenshot's Nov +52,029 / Dec −52,029 against the ::text snapshot). `dayOf()` now reads the
 value in local time for the month cards, the age and the displayed dates.
+
+## «المديونية تفصيلي بالمندوب» page (/debt-by-rep, 5 Dec 2026)
+The Summary page's «المديونية» tab as its own page — not a copy of the code: `SummaryPage` takes
+`debtOnly` (title / print title / document title «المديونية تفصيلي بالمندوب», opens on the debt tab, tab
+bar hidden); route `/debt-by-rep` renders `<SummaryPage debtOnly />`. Same filters, by-region / by-rep
+charts and tables, Carrefour and zero-rep toggles, Excel and detailed print; rep names open
+`/rep-debt/:rep`. New page key `debt_by_rep` (nav item, PAGES entry, DEFAULT_PERMS = same as summary,
+backend VALID_PAGES) — no page_permissions rows exist yet, so the frontend defaults apply until a level
+is changed on the Permissions page (which then inserts the row). The /summary APIs only need a login.
+Without `debtOnly` the Summary page renders exactly as before.

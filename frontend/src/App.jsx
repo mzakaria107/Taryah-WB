@@ -212,6 +212,14 @@ export default function App() {
         </RoleRoute>
       } />
 
+      <Route path="/debt-by-rep" element={
+        <RoleRoute pageKey="debt_by_rep">
+          <AppLayout>
+            <PageSuspense><SummaryPage key="debt-by-rep" debtOnly /></PageSuspense>
+          </AppLayout>
+        </RoleRoute>
+      } />
+
       <Route path="/hypermarkets" element={
         <RoleRoute pageKey="hypermarkets">
           <AppLayout>

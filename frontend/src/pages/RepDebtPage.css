@@ -494,3 +494,29 @@
 @media print {
   .rd-debt-cards:not(.rd-no-print) .rd-debt-card { box-shadow: none; }
 }
+
+/* Snapshot comparison on the month cards (same scheme as aging-by-period) */
+.rd-debt-cards-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 6px; }
+.rd-debt-cards-head .rd-debt-cards-title { margin: 0; }
+.rd-snap-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.76rem; color: var(--color-text-muted, #64748b); }
+.rd-snap-bar select { font-size: 0.76rem; padding: 3px 6px; border: 1px solid #cbd5e1; border-radius: 6px; background: var(--color-surface, #fff); color: inherit; }
+.rd-snap-days-btn { font-size: 0.74rem; padding: 3px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: var(--color-surface, #fff); cursor: pointer; color: var(--color-text, #1e293b); }
+.rd-print-only-inline { display: none; }
+.rd-snap-delta { font-size: 0.68rem; font-weight: 700; direction: rtl; }
+.rd-snap-delta.is-strong { font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; }
+.rd-snap-delta--up   { color: #dc2626; }
+.rd-snap-delta--down { color: #16a34a; }
+.rd-snap-delta--flat { color: #94a3b8; }
+.rd-snap-delta--up.is-strong   { background: #fee2e2; }
+.rd-snap-delta--down.is-strong { background: #dcfce7; }
+.rd-snap-table { margin: 10px 0 4px; border-collapse: collapse; font-size: 0.78rem; background: var(--color-surface, #fff); }
+.rd-snap-table th, .rd-snap-table td { border: 1px solid #e2e8f0; padding: 5px 12px; text-align: right; white-space: nowrap; }
+.rd-snap-table th { background: #f8fafc; font-weight: 700; color: #475569; }
+.rd-snap-table td.num { font-family: var(--font-en); font-weight: 700; }
+.rd-debt-cards--print .rd-snap-bar { font-size: 10px; }
+.rd-debt-cards--print .rd-snap-delta { font-size: 9px; }
+.rd-debt-cards--print .rd-snap-delta.is-strong { font-size: 10px; padding: 1px 6px; }
+@media print {
+  .rd-print-only-inline { display: inline; }
+  .rd-snap-delta { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

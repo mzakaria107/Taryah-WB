@@ -58,19 +58,47 @@ function measurePrintPages(container) {
   return sizes;
 }
 
-function DebtCards({ cards, className = '', pfirst = false }) {
+/* Change in debt vs a snapshot day: more debt = red ▲, less debt = green ▼ (same as aging-by-period). */
+function SnapDelta({ diff, pct, strong = false }) {
+  const d = Math.round(Number(diff || 0));
+  const cls = d > 0 ? 'up' : d < 0 ? 'down' : 'flat';
+  const arrow = d > 0 ? '▲' : d < 0 ? '▼' : '●';
+  return (
+    <span className={`rd-snap-delta rd-snap-delta--${cls}${strong ? ' is-strong' : ''}`}>
+      {arrow} {d === 0 ? 'بدون تغير' : `${d > 0 ? 'زيادة' : 'نقص'} ${Math.abs(d).toLocaleString('en-SA')}`}
+      {d !== 0 && pct != null && ` (${pct > 0 ? '+' : ''}${pct.toFixed(1)}%)`}
+    </span>
+  );
+}
+
+function DebtCards({ cards, className = '', pfirst = false, cmp = null, snapControls = null, snapTable = null }) {
+  // With a snapshot comparison, months that were in the base day but are now fully settled still get a
+  // (zero) card, so their decrease is visible and the cards foot to the total change.
+  const months = cmp ? cmp.months : cards.months;
   return (
     <div className={`rd-debt-cards ${className}`} {...(pfirst ? { 'data-pfirst': '' } : {})}>
-      <div className="rd-debt-cards-title">المديونية شهر بشهر</div>
+      <div className="rd-debt-cards-head">
+        <div className="rd-debt-cards-title">المديونية شهر بشهر</div>
+        {cmp && (
+          <div className="rd-snap-bar">
+            <span>مقارنة بلقطة يوم</span>
+            {snapControls || <span>{cmp.baseDate}</span>}
+            <span>: {fmtInt(cmp.baseTotal)} ← الآن {fmtInt(cmp.liveTotal)}</span>
+            <SnapDelta diff={cmp.diff} pct={cmp.pct} strong />
+          </div>
+        )}
+      </div>
       <div className="rd-debt-cards-grid">
-        {cards.months.map(m => (
-          <div key={m.key} className="rd-debt-card rd-debt-card--month">
+        {months.map(m => (
+          <div key={m.key} className={`rd-debt-card rd-debt-card--month${m.amount ? '' : ' is-empty'}`}>
             <span className="rd-debt-card-lbl">{m.label}</span>
             <span className="rd-debt-card-val">{fmtInt(m.amount)}</span>
-            <span className="rd-debt-card-sub">{m.count} فاتورة · {m.pct.toFixed(1)}%</span>
+            <span className="rd-debt-card-sub">{m.count} فاتورة · {(m.pct || 0).toFixed(1)}%</span>
+            {cmp && <SnapDelta diff={m.diff} pct={m.diffPct} />}
           </div>
         ))}
       </div>
+      {snapTable}
       <div className="rd-debt-cards-title">أعمار المديونية</div>
       <div className="rd-debt-cards-grid">
         {cards.buckets.map(b => (
@@ -246,6 +274,86 @@ export default function RepDebtPage() {
     return { months: monthList, buckets };
   }, [invoices]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* ── Daily snapshots: compare the month cards against a saved day (same rule as aging-by-period) ── */
+  const [snapBase, setSnapBase] = useState(() => { try { return localStorage.getItem('rd-snap-base') || ''; } catch { return ''; } });
+  const [showSnapDays, setShowSnapDays] = useState(false);
+  const pickSnapBase = d => { setSnapBase(d); try { localStorage.setItem('rd-snap-base', d); } catch { /* ignore */ } };
+  const { data: snapData } = useQuery({
+    queryKey: ['rep-debt-snapshots', decodedName, snapBase],
+    queryFn: () => client.get(`/invoices/rep/${encodeURIComponent(decodedName)}/snapshots`, { params: snapBase ? { from: snapBase } : {} }).then(r => r.data),
+    staleTime: 5 * 60 * 1000,
+  });
+  const snapDates = snapData?.dates || [];
+  const baseDate = snapDates.includes(snapBase) ? snapBase : (snapDates[0] || '');
+  const todayIso = new Date().toLocaleDateString('en-CA');
+  const snapCmp = useMemo(() => {
+    if (!baseDate || !snapData) return null;
+    const MONTHS_AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+    const keep = r => (!excludeCarrefour || !isCarrefour(r.customer_name)) && (!excludeZero || Number(r.balance || 0) !== 0);
+    const byDay = new Map();   // day → Map(monthKey → amount)
+    for (const r of snapData.rows) {
+      if (!keep(r)) continue;
+      const k = r.invoice_date ? r.invoice_date.slice(0, 7) : 'none';
+      const m = byDay.get(r.d) || new Map();
+      m.set(k, (m.get(k) || 0) + Number(r.balance || 0));
+      byDay.set(r.d, m);
+    }
+    const base = byDay.get(baseDate) || new Map();
+    const sumMap = m => [...(m?.values() || [])].reduce((t, v) => t + v, 0);
+    const live = new Map(debtCards.months.map(m => [m.key, m]));
+    const keys = [...new Set([...live.keys(), ...base.keys()])].sort();
+    const months = keys.map(k => {
+      const lm = live.get(k);
+      const amount = lm ? lm.amount : 0;
+      const b = base.get(k) || 0;
+      return {
+        key: k, amount, count: lm ? lm.count : 0, pct: lm ? lm.pct : 0,
+        label: lm ? lm.label : (k === 'none' ? 'بدون تاريخ' : `${MONTHS_AR[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`),
+        diff: amount - b, diffPct: b ? ((amount - b) / Math.abs(b)) * 100 : null,
+      };
+    });
+    const liveTotal = debtCards.months.reduce((t, m) => t + m.amount, 0);
+    const baseTotal = sumMap(base);
+    const days = snapDates.filter(d => d >= baseDate);
+    if (!days.includes(todayIso)) days.push(todayIso);
+    let prev = null;
+    const rows = days.map(d => {
+      const total = d === todayIso ? liveTotal : sumMap(byDay.get(d));
+      const r = { date: d, total, vsBase: total - baseTotal, vsBasePct: baseTotal ? ((total - baseTotal) / Math.abs(baseTotal)) * 100 : null,
+                  vsPrev: prev == null ? null : total - prev, vsPrevPct: prev ? ((total - prev) / Math.abs(prev)) * 100 : null };
+      prev = total;
+      return r;
+    }).reverse();
+    return { baseDate, months, liveTotal, baseTotal, diff: liveTotal - baseTotal,
+             pct: baseTotal ? ((liveTotal - baseTotal) / Math.abs(baseTotal)) * 100 : null, rows };
+  }, [baseDate, snapData, snapDates, debtCards, excludeCarrefour, excludeZero, todayIso]);
+  const snapControls = snapCmp && (
+    <>
+      <select className="rd-no-print" value={baseDate} onChange={e => pickSnapBase(e.target.value)}>
+        {snapDates.map(d => <option key={d} value={d}>{d}</option>)}
+      </select>
+      <span className="rd-print-only-inline">{baseDate}</span>
+      <button type="button" className="rd-snap-days-btn rd-no-print" onClick={() => setShowSnapDays(v => !v)}>
+        {showSnapDays ? 'إخفاء التغير اليومي' : 'التغير اليومي'}
+      </button>
+    </>
+  );
+  const snapTable = snapCmp && showSnapDays && (
+    <table className="rd-snap-table rd-no-print">
+      <thead><tr><th>اليوم</th><th>إجمالي المديونية</th><th>التغير عن لقطة {baseDate}</th><th>التغير عن اليوم السابق</th></tr></thead>
+      <tbody>
+        {snapCmp.rows.map(r => (
+          <tr key={r.date}>
+            <td>{r.date}{r.date === todayIso ? ' (الآن)' : ''}</td>
+            <td className="num">{fmtInt(r.total)}</td>
+            <td><SnapDelta diff={r.vsBase} pct={r.vsBasePct} /></td>
+            <td>{r.vsPrev == null ? '—' : <SnapDelta diff={r.vsPrev} pct={r.vsPrevPct} />}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+
   /* Per-invoice notes (kind=invoice, keyed by invoice_number). Each customer row expands into its
      unpaid / partially-paid invoices, where a note can be written per invoice. Exports and print
      list a customer's invoices ONLY when they carry a note — otherwise the customer row alone. */
@@ -405,7 +513,7 @@ export default function RepDebtPage() {
     if (sizes) setPrintPageSizes(prev => (prev && prev.join() === sizes.join() ? prev : sizes));
   }, []);
   useLayoutEffect(() => { if (activeTab === 'customers') remeasurePrint(); },
-    [activeTab, printItems, debtCards, notes, ownerNotes, invNotes, invOwnerNotes, remeasurePrint]);
+    [activeTab, printItems, debtCards, snapCmp, notes, ownerNotes, invNotes, invOwnerNotes, remeasurePrint]);
   useEffect(() => {
     // Ctrl+P / the print button: re-measure synchronously (fonts may have loaded since).
     const onBefore = () => flushSync(remeasurePrint);
@@ -642,7 +750,8 @@ export default function RepDebtPage() {
                Printed as-is on the invoices tab; on the customers tab the paginated print copy
                carries its own copy (measured), so this one is hidden there. */}
           {invoices.length > 0 && (
-            <DebtCards cards={debtCards} className={activeTab === 'customers' ? 'rd-no-print' : ''} />
+            <DebtCards cards={debtCards} className={activeTab === 'customers' ? 'rd-no-print' : ''}
+              cmp={snapCmp} snapControls={snapControls} snapTable={snapTable} />
           )}
 
           {/* ── Tabs ── */}
@@ -936,7 +1045,7 @@ export default function RepDebtPage() {
             {/* ── Print-only: same rows split into A4 pages, each with its own total ── */}
             <div className="rd-print-pages" aria-hidden="true">
               <div className="rd-print-pages-inner" ref={printPagesRef}>
-                {invoices.length > 0 && <DebtCards cards={debtCards} className="rd-debt-cards--print" pfirst />}
+                {invoices.length > 0 && <DebtCards cards={debtCards} className="rd-debt-cards--print" pfirst cmp={snapCmp} />}
                 {printChunks.map((chunk, pi) => {
                   const last = pi === printChunks.length - 1;
                   const custs = chunk.filter(x => x.t === 'c');

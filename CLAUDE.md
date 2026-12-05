@@ -4180,3 +4180,17 @@ table inside a horizontal scroller (they land outside the visible area). Now no 
 same formula pins the column in RTL (scrollLeft ≤ 0) and LTR. Print / full-screen fit reset the
 transform. Chromium at 400px: column stays at the same x after scrolling to the far left and is the
 top element at its centre. Not testable on WebKit here.
+
+## Rep debt page — daily snapshots + change on the month cards (5 Dec 2026)
+Same principle as aging-by-period, applied to `/rep-debt/:rep`. `rep_debt_daily_snapshots` (lazy,
+`ensureRepSnapTable` in invoices.js) holds one copy per day of EVERY invoice with `balance <> 0` (the
+exact set `/rep/:repName` lists) with rep / region / customer / invoice date; today's copy refreshed ≤
+every 10 min on request + hourly in the background (advisory lock 778202); past days frozen.
+`GET /invoices/rep/:rep/snapshots?from=` → `{dates, rows:[{d, customer_name, invoice_date, balance}]}`
+(rep + region-manager scope). The page applies the SAME client exclusions (Carrefour / zero) to the
+snapshot rows, groups by invoice month, and shows on «المديونية شهر بشهر»: «مقارنة بلقطة يوم» picker
+(default first day, localStorage `rd-snap-base`), total change pill, per-card ▲ red / ▼ green amount and
+%, «التغير اليومي» table (vs base and vs previous saved day; today = live). Months present in the base
+day but fully settled now get a zero card so their decrease shows. The print copy carries the
+comparison too (re-measured for pagination). Verified locally (endpoint scope / zero exclusion /
+`from`) and headless with mocked data (Sep 40→0, Oct 120→100, Nov unchanged → total −60).

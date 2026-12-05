@@ -734,6 +734,96 @@ router.get('/customer/:customerId', verifyToken, applyRegionFilter, async (req, 
 // Sales rep debt detail: net outstanding balance + every
 // unpaid/partially-paid invoice for that rep (region-scoped).
 // ─────────────────────────────────────────────────
+/* ═══════════════════════════════════════════════════════════════
+   Daily snapshots for the rep-debt page («المديونية شهر بشهر» cards)
+   Same principle as aging-by-period: one snapshot per day, taken at the grain the page needs —
+   every invoice with a non-zero balance (any status, exactly the rows /rep/:repName lists), with
+   its rep, region, customer and date — so the cards can be rebuilt for any past day with the same
+   client-side exclusions (Carrefour / zero). Today's rows are refreshed (≤ every 10 min on request,
+   hourly in the background); past days are frozen. Created lazily (migration runner is blocked).
+═══════════════════════════════════════════════════════════════ */
+let repSnapReady = null;
+function ensureRepSnapTable() {
+  if (!repSnapReady) {
+    repSnapReady = pool.query(`
+      CREATE TABLE IF NOT EXISTS rep_debt_daily_snapshots (
+        snap_date      DATE          NOT NULL,
+        sales_rep_name TEXT,
+        region_id      INT,
+        invoice_number TEXT,
+        customer_id    VARCHAR(100),
+        customer_name  TEXT,
+        invoice_date   DATE,
+        balance        NUMERIC(14,2) NOT NULL,
+        taken_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_rdds_rep_date ON rep_debt_daily_snapshots (sales_rep_name, snap_date);
+      CREATE INDEX IF NOT EXISTS idx_rdds_date ON rep_debt_daily_snapshots (snap_date);
+    `).catch(err => { repSnapReady = null; throw err; });
+  }
+  return repSnapReady;
+}
+let repSnapAt = 0, repSnapRunning = null;
+async function refreshRepSnapshot(force = false) {
+  if (!force && Date.now() - repSnapAt < 10 * 60 * 1000) return;
+  if (repSnapRunning) return repSnapRunning;
+  repSnapRunning = (async () => {
+    await ensureRepSnapTable();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT pg_advisory_xact_lock(778202)`);
+      await client.query(`DELETE FROM rep_debt_daily_snapshots WHERE snap_date = CURRENT_DATE`);
+      await client.query(`
+        INSERT INTO rep_debt_daily_snapshots
+          (snap_date, sales_rep_name, region_id, invoice_number, customer_id, customer_name, invoice_date, balance)
+        SELECT CURRENT_DATE, sales_rep_name, region_id, invoice_number, customer_id, customer_name, invoice_date, balance
+        FROM invoices WHERE balance <> 0`);
+      await client.query('COMMIT');
+      repSnapAt = Date.now();
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+      repSnapRunning = null;
+    }
+  })();
+  return repSnapRunning;
+}
+if (process.env.NODE_ENV !== 'test') {
+  setTimeout(() => refreshRepSnapshot(true).catch(e => console.error('[RepDebt/snapshot]', e.message)), 90 * 1000).unref?.();
+  setInterval(() => refreshRepSnapshot(true).catch(e => console.error('[RepDebt/snapshot]', e.message)), 60 * 60 * 1000).unref?.();
+}
+
+/* GET /api/invoices/rep/:repName/snapshots?from=YYYY-MM-DD
+   → { dates: [all snapshot days], rows: [{ d, customer_name, invoice_date, balance }] for days ≥ from
+     (default: the first day) } — same rep / region scope as /rep/:repName. */
+router.get('/rep/:repName/snapshots', verifyToken, applyRegionFilter, async (req, res) => {
+  try {
+    await refreshRepSnapshot().catch(e => console.error('[RepDebt/snapshot]', e.message));
+    await ensureRepSnapTable();
+    const conds = ['sales_rep_name = $1'];
+    const params = [req.params.repName];
+    if (req.regionFilter && req.regionFilter.length) {
+      params.push(req.regionFilter); conds.push(`region_id = ANY($${params.length}::int[])`);
+    }
+    const { rows: dRows } = await pool.query(
+      `SELECT DISTINCT snap_date::text AS d FROM rep_debt_daily_snapshots ORDER BY 1`);
+    const dates = dRows.map(r => r.d);
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '')) ? req.query.from : (dates[0] || null);
+    if (!from) return res.json({ dates, rows: [] });
+    params.push(from); conds.push(`snap_date >= $${params.length}::date`);
+    const { rows } = await pool.query(
+      `SELECT snap_date::text AS d, customer_name, invoice_date::text AS invoice_date, balance::float AS balance
+       FROM rep_debt_daily_snapshots WHERE ${conds.join(' AND ')}`, params);
+    res.json({ dates, rows });
+  } catch (err) {
+    console.error('[RepDebt/snapshots]', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/rep/:repName', verifyToken, applyRegionFilter, async (req, res) => {
   const repName = req.params.repName;
 

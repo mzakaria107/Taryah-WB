@@ -94,10 +94,22 @@ function DebtCards({ cards, className = '', pfirst = false, cmp = null, snapCont
             <span className="rd-debt-card-lbl">{m.label}</span>
             <span className="rd-debt-card-val">{fmtInt(m.amount)}</span>
             <span className="rd-debt-card-sub">{m.count} فاتورة · {(m.pct || 0).toFixed(1)}%</span>
-            {cmp && <SnapDelta diff={m.diff} pct={m.diffPct} />}
+            {cmp && (m.diff == null
+              ? <span className="rd-snap-delta rd-snap-delta--flat">ضمن مقارنة سنة {m.key.slice(0, 4)}</span>
+              : <SnapDelta diff={m.diff} pct={m.diffPct} />)}
           </div>
         ))}
       </div>
+      {cmp?.years?.length > 0 && (
+        <div className="rd-snap-years">
+          {cmp.years.map(y => (
+            <span key={y.year} className="rd-snap-year">
+              ديون {y.year} (إجمالي السنة): {fmtInt(y.base)} ← {fmtInt(y.live)} <SnapDelta diff={y.diff} pct={y.pct} />
+            </span>
+          ))}
+          <span className="rd-snap-note">لقطة {cmp.baseDate} من لقطات صفحة الأعمار — سنوات ما قبل {new Date().getFullYear()} محفوظة فيها كإجمالي سنة</span>
+        </div>
+      )}
       {snapTable}
       <div className="rd-debt-cards-title">أعمار المديونية</div>
       <div className="rd-debt-cards-grid">
@@ -293,7 +305,8 @@ export default function RepDebtPage() {
     const byDay = new Map();   // day → Map(monthKey → amount)
     for (const r of snapData.rows) {
       if (!keep(r)) continue;
-      const k = r.invoice_date ? r.invoice_date.slice(0, 7) : 'none';
+      // `yr` rows come from the aging snapshots (older years held only as a year total) → key Y<year>.
+      const k = r.yr ? `Y${r.yr}` : (r.invoice_date ? r.invoice_date.slice(0, 7) : 'none');
       const m = byDay.get(r.d) || new Map();
       m.set(k, (m.get(k) || 0) + Number(r.balance || 0));
       byDay.set(r.d, m);
@@ -301,16 +314,25 @@ export default function RepDebtPage() {
     const base = byDay.get(baseDate) || new Map();
     const sumMap = m => [...(m?.values() || [])].reduce((t, v) => t + v, 0);
     const live = new Map(debtCards.months.map(m => [m.key, m]));
-    const keys = [...new Set([...live.keys(), ...base.keys()])].sort();
+    // Years the base day only knows as a total: their months are compared as one year figure.
+    const yearOnly = new Set([...base.keys()].filter(k => k.startsWith('Y')).map(k => k.slice(1)));
+    const keys = [...new Set([...live.keys(), ...base.keys()])].filter(k => !k.startsWith('Y')).sort();
     const months = keys.map(k => {
       const lm = live.get(k);
       const amount = lm ? lm.amount : 0;
       const b = base.get(k) || 0;
+      const inYearOnly = yearOnly.has(k.slice(0, 4));
       return {
         key: k, amount, count: lm ? lm.count : 0, pct: lm ? lm.pct : 0,
         label: lm ? lm.label : (k === 'none' ? 'بدون تاريخ' : `${MONTHS_AR[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`),
-        diff: amount - b, diffPct: b ? ((amount - b) / Math.abs(b)) * 100 : null,
+        diff: inYearOnly ? null : amount - b, diffPct: !inYearOnly && b ? ((amount - b) / Math.abs(b)) * 100 : null,
+        yearOnly: inYearOnly,
       };
+    }).filter(m => !(m.yearOnly && !live.has(m.key)));
+    const years = [...yearOnly].sort().map(y => {
+      const lv = debtCards.months.filter(m => m.key.startsWith(y)).reduce((t, m) => t + m.amount, 0);
+      const b = base.get(`Y${y}`) || 0;
+      return { year: y, live: lv, base: b, diff: lv - b, pct: b ? ((lv - b) / Math.abs(b)) * 100 : null };
     });
     const liveTotal = debtCards.months.reduce((t, m) => t + m.amount, 0);
     const baseTotal = sumMap(base);
@@ -324,7 +346,7 @@ export default function RepDebtPage() {
       prev = total;
       return r;
     }).reverse();
-    return { baseDate, months, liveTotal, baseTotal, diff: liveTotal - baseTotal,
+    return { baseDate, months, years, approx: (snapData.approx_dates || []).includes(baseDate), liveTotal, baseTotal, diff: liveTotal - baseTotal,
              pct: baseTotal ? ((liveTotal - baseTotal) / Math.abs(baseTotal)) * 100 : null, rows };
   }, [baseDate, snapData, snapDates, debtCards, excludeCarrefour, excludeZero, todayIso]);
   const snapControls = snapCmp && (

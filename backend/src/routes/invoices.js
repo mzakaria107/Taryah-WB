@@ -808,16 +808,36 @@ router.get('/rep/:repName/snapshots', verifyToken, applyRegionFilter, async (req
     if (req.regionFilter && req.regionFilter.length) {
       params.push(req.regionFilter); conds.push(`region_id = ANY($${params.length}::int[])`);
     }
+    /* Days before this table existed are filled from the aging-by-period snapshots (kept since 2 Dec
+       2026, same rep / customer / region grain): current-year months keep their month (dated the 1st),
+       older years only exist as a YEAR total there → returned with `yr` and no date. Such days are
+       listed in `approx_dates`; a day present in both tables always uses the invoice-level copy. */
+    const agingOk = await pool.query(`SELECT to_regclass('aging_period_snapshots') IS NOT NULL AS ok`).then(r => r.rows[0].ok);
     const { rows: dRows } = await pool.query(
       `SELECT DISTINCT snap_date::text AS d FROM rep_debt_daily_snapshots ORDER BY 1`);
-    const dates = dRows.map(r => r.d);
+    const exact = dRows.map(r => r.d);
+    const approx = agingOk ? (await pool.query(
+      `SELECT DISTINCT snap_date::text AS d FROM aging_period_snapshots
+       WHERE snap_date NOT IN (SELECT DISTINCT snap_date FROM rep_debt_daily_snapshots) ORDER BY 1`)).rows.map(r => r.d) : [];
+    const dates = [...new Set([...exact, ...approx])].sort();
     const from = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '')) ? req.query.from : (dates[0] || null);
-    if (!from) return res.json({ dates, rows: [] });
+    if (!from) return res.json({ dates, approx_dates: approx, rows: [] });
     params.push(from); conds.push(`snap_date >= $${params.length}::date`);
     const { rows } = await pool.query(
       `SELECT snap_date::text AS d, customer_name, invoice_date::text AS invoice_date, balance::float AS balance
        FROM rep_debt_daily_snapshots WHERE ${conds.join(' AND ')}`, params);
-    res.json({ dates, rows });
+    if (approx.length) {
+      const { rows: aRows } = await pool.query(
+        `SELECT snap_date::text AS d, customer_name,
+                CASE WHEN period LIKE 'm%' THEN make_date(snap_year, substr(period, 2)::int, 1)::text END AS invoice_date,
+                CASE WHEN period LIKE 'y%' THEN substr(period, 2)::int END AS yr,
+                amount::float AS balance
+         FROM aging_period_snapshots
+         WHERE ${conds.join(' AND ')}
+           AND snap_date NOT IN (SELECT DISTINCT snap_date FROM rep_debt_daily_snapshots)`, params);
+      rows.push(...aRows);
+    }
+    res.json({ dates, approx_dates: approx, rows });
   } catch (err) {
     console.error('[RepDebt/snapshots]', err.message);
     res.status(500).json({ error: err.message });

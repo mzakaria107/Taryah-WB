@@ -520,3 +520,6 @@
   .rd-print-only-inline { display: inline; }
   .rd-snap-delta { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+.rd-snap-years { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0 2px; font-size: 0.76rem; color: #475569; }
+.rd-snap-year { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 3px 10px; }
+.rd-snap-note { font-size: 0.7rem; color: #94a3b8; }

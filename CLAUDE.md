@@ -4194,3 +4194,11 @@ snapshot rows, groups by invoice month, and shows on «المديونية شهر
 day but fully settled now get a zero card so their decrease shows. The print copy carries the
 comparison too (re-measured for pagination). Verified locally (endpoint scope / zero exclusion /
 `from`) and headless with mocked data (Sep 40→0, Oct 120→100, Nov unchanged → total −60).
+**Back-filled from 2 Dec (same day)**: days with no `rep_debt_daily_snapshots` copy are rebuilt from
+`aging_period_snapshots` (same rep / customer / region grain, kept since 2 Dec): current-year months keep
+their month (dated the 1st), older years come back as a year total (`yr`, no date). Response adds
+`approx_dates`; a day in both tables always uses the invoice-level copy. On the page, months of a year
+the base day only has as a total show «ضمن مقارنة سنة YYYY» and a chip compares that year's total;
+the overall total and the daily table are exact either way. Note the aging snapshot's row set is
+«unpaid/partial or balance < 0» vs the page's «balance <> 0» — they differ only by paid invoices with a
+positive leftover (rare).

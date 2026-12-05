@@ -59,33 +59,33 @@ jobs:
           $port = 3005
           $envLine = Get-Content C:\apps\Taryah-WB\backend\.env -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*PORT\s*=' } | Select-Object -First 1
           if ($envLine) { $port = [int](($envLine -split '=', 2)[1].Trim()) }
-          function Get-Backend { try { ((& $pm2 jlist) | ConvertFrom-Json) | Where-Object { $_.name -eq 'taryah-backend' } } catch { $null } }
+          # `pm2 jlist | ConvertFrom-Json` fails on Windows PowerShell 5 (env keys differing only in case),
+          # so read the PID with `pm2 pid` instead and compare it with the port's listener, twice.
+          function Get-PmPid { try { [int]((& $pm2 pid taryah-backend | Select-Object -Last 1).ToString().Trim()) } catch { 0 } }
+          function Get-Listener { Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 }
           Start-Sleep -Seconds 6
-          $a = Get-Backend
+          $p1 = Get-PmPid; $l1 = Get-Listener
           Start-Sleep -Seconds 12
-          $b = Get-Backend
-          $listen = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-          $r1 = $a.pm2_env.restart_time; $r2 = $b.pm2_env.restart_time
-          Write-Host "port=$port listenerPid=$($listen.OwningProcess) pm2Pid=$($b.pid) restarts $r1 -> $r2 status=$($b.pm2_env.status)"
-          if ($listen -and $b -and ($listen.OwningProcess -ne $b.pid) -and ($r2 -gt $r1)) {
-            $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($listen.OwningProcess)"
-            Write-Host "Listener process: $($p.Name)"
-            if ($p.Name -eq 'node.exe' -and $p.CommandLine -match 'ProcessContainerFork') {
+          $p2 = Get-PmPid; $l2 = Get-Listener
+          Write-Host "port=$port listener=$($l1.OwningProcess)/$($l2.OwningProcess) pm2Pid=$p1/$p2"
+          if ($l2 -and ($l1.OwningProcess -eq $l2.OwningProcess) -and ($l2.OwningProcess -ne $p1) -and ($l2.OwningProcess -ne $p2)) {
+            $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($l2.OwningProcess)"
+            Write-Host "Listener process: $($proc.Name)"
+            if ($proc.Name -eq 'node.exe' -and $proc.CommandLine -match 'ProcessContainerFork') {
               & $pm2 stop taryah-backend
-              Stop-Process -Id $listen.OwningProcess -Force
+              Stop-Process -Id $l2.OwningProcess -Force
               Start-Sleep -Seconds 3
               & $pm2 start taryah-backend
               & $pm2 save
               & $pm2 reset taryah-backend
-              Start-Sleep -Seconds 8
-              $c = Get-Backend
-              $l2 = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-              Write-Host "::warning title=orphan::Killed orphaned backend PID $($listen.OwningProcess) on port $port; now listener=$($l2.OwningProcess) pm2Pid=$($c.pid)"
+              Start-Sleep -Seconds 10
+              $l3 = Get-Listener; $p3 = Get-PmPid
+              Write-Host "::warning title=orphan::Killed orphaned backend PID $($l2.OwningProcess) on port $port; now listener=$($l3.OwningProcess) pm2Pid=$p3"
             } else {
               Write-Host "::warning title=orphan::Port $port is held by a process that is not a pm2 fork - left untouched"
             }
           } else {
-            Write-Host "Backend OK (listener is the pm2 process or counter flat)"
+            Write-Host "Backend OK (the port listener is the pm2 process)"
           }
 
       - name: Report migration failures

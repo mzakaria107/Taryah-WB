@@ -4205,9 +4205,10 @@ positive leftover (rare).
 **5 Dec — prod ran stale code (orphaned PM2 fork) + live date off-by-one**: after the 09:40 deploy the
 old fork kept port 3005 and the replacement crash-looped (restart counter 303 → 556 in 7 min, status
 «stopped» in the 09:40 log) while the orphan served the 09:40 code — so the 2 Dec back-fill never ran.
-`deploy.yml` gained «Recover from an orphaned backend process»: after the restart it samples pm2 twice
-(12 s apart) and the port's listener (port read from backend/.env, default 3005); if the listener PID ≠
-pm2's PID and the counter climbs, and the listener is a `node.exe … ProcessContainerFork` (a pm2 fork),
+`deploy.yml` gained «Recover from an orphaned backend process»: after the restart it samples `pm2 pid`
+and the port's listener twice, 12 s apart (port read from backend/.env, default 3005; `pm2 jlist |
+ConvertFrom-Json` can't be used — PowerShell 5 rejects env keys differing only in case); if the same
+listener PID differs from pm2's PID both times, and the listener is a `node.exe … ProcessContainerFork` (a pm2 fork),
 it runs the documented recovery (stop → kill that PID → start → save → reset) and prints a ::warning.
 Anything else on the port is left untouched. `continue-on-error`, so it never blocks a deploy.
 Separately, RepDebtPage read DATE values by cutting the JSON string at 'T' — the API serialises a DATE
